@@ -1,0 +1,19 @@
+# small settings for a fast end-to-end check on synthetic data
+data_dir: data/synthetic
+split_path: data/synthetic/split.json
+out_dir: runs/quick
+pop_key: population
+seed: 0
+age_bins: [45, 65]
+
+model: {latent_dim: 16, noise_dim: 4, hidden: [128, 64], dropout: 0.1}
+ot: {eps: 0.05, rho: 1.0, iters: 50}
+train:
+  epochs: 15
+  lr: 1.0e-3
+  weight_decay: 1.0e-5
+  samples_per_step: 4
+  rna_cells_per_sample: 256
+  flow_cells_per_sample: 512
+  per_pop_weight: 1.0
+classifier: {hidden: [64, 32], dropout: 0.2, epochs: 60, lr: 1.0e-3, cells_per_sample: 512, batch_size: 8}

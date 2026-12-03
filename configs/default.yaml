@@ -1,0 +1,36 @@
+data_dir: data/synthetic
+split_path: data/synthetic/split.json
+out_dir: runs/default
+pop_key: population
+seed: 0
+
+# age classes for the classifier; interior bin edges
+age_bins: [45, 65]
+
+model:
+  latent_dim: 32
+  noise_dim: 8
+  hidden: [512, 256]
+  dropout: 0.1
+
+ot:
+  eps: 0.05       # entropic blur; cost is mean squared distance per standardized marker
+  rho: 1.0        # marginal relaxation; smaller = more mass can be dropped
+  iters: 100
+
+train:
+  epochs: 50
+  lr: 1.0e-3
+  weight_decay: 1.0e-5
+  samples_per_step: 4
+  rna_cells_per_sample: 512
+  flow_cells_per_sample: 1024
+  per_pop_weight: 1.0  # 0 disables the per-population loss
+
+classifier:
+  hidden: [128, 64]
+  dropout: 0.2
+  epochs: 30
+  lr: 1.0e-3
+  cells_per_sample: 1024
+  batch_size: 8

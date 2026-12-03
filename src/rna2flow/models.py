@@ -1,0 +1,50 @@
+import torch
+import torch.nn as nn
+
+
+def mlp(sizes, dropout=0.0, last_act=False):
+    layers = []
+    for i in range(len(sizes) - 1):
+        layers.append(nn.Linear(sizes[i], sizes[i + 1]))
+        if i < len(sizes) - 2 or last_act:
+            layers += [nn.LayerNorm(sizes[i + 1]), nn.GELU()]
+            if dropout > 0:
+                layers.append(nn.Dropout(dropout))
+    return nn.Sequential(*layers)
+
+
+class RNA2Flow(nn.Module):
+    """Conditional generator: RNA cell -> latent (+ noise) -> flow marker profile."""
+
+    def __init__(self, n_genes, n_markers, latent_dim=32, noise_dim=8, hidden=(512, 256), dropout=0.1):
+        super().__init__()
+        self.noise_dim = noise_dim
+        self.encoder = mlp([n_genes, *hidden, latent_dim], dropout)
+        self.decoder = mlp([latent_dim + noise_dim, *reversed(hidden), n_markers], dropout)
+
+    def encode(self, x):
+        return self.encoder(x)
+
+    def forward(self, x, n_draws=1):
+        z = self.encode(x)
+        if n_draws > 1:
+            z = z.repeat_interleave(n_draws, dim=0)
+        noise = torch.randn(len(z), self.noise_dim, device=z.device)
+        return self.decoder(torch.cat([z, noise], dim=1))
+
+
+class FlowClassifier(nn.Module):
+    """Sample-level classifier: per-cell MLP, mean-pool over cells, MLP head.
+    Pooling lets it pick up on composition, which is where most of the age signal is."""
+
+    def __init__(self, n_markers, n_classes, hidden=(128, 64), dropout=0.2):
+        super().__init__()
+        self.cell = mlp([n_markers, *hidden], dropout, last_act=True)
+        self.head = mlp([hidden[-1], hidden[-1], n_classes], dropout)
+
+    def forward(self, cells):
+        return self.head(self.cell(cells).mean(0))
+
+    @torch.no_grad()
+    def predict_sample(self, cells):
+        return self.forward(cells).softmax(-1)

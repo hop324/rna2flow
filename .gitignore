@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+data/
+runs/
+.DS_Store
+.ipynb_checkpoints/
