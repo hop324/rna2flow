@@ -3,6 +3,7 @@ __pycache__/
 .venv/
 *.egg-info/
 data/
+synthetic_sweep/
 runs/
 .DS_Store
 .ipynb_checkpoints/
