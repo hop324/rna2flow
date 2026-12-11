@@ -6,3 +6,5 @@ data/
 runs/
 .DS_Store
 .ipynb_checkpoints/
+.pytest_cache/
+.ruff_cache/

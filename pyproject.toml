@@ -8,10 +8,11 @@ version = "0.1.0"
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.1",
-    "numpy",
+    "numpy<2",
     "pandas",
     "scikit-learn",
-    "anndata",
+    "anndata>=0.10,<0.12",
+    "zarr<3",
     "pyyaml",
 ]
 

@@ -4,10 +4,10 @@ import torch.nn as nn
 
 def mlp(sizes, dropout=0.0, last_act=False):
     layers = []
-    for i in range(len(sizes) - 1):
-        layers.append(nn.Linear(sizes[i], sizes[i + 1]))
+    for i, (in_features, out_features) in enumerate(zip(sizes, sizes[1:])):
+        layers.append(nn.Linear(in_features, out_features))
         if i < len(sizes) - 2 or last_act:
-            layers += [nn.LayerNorm(sizes[i + 1]), nn.GELU()]
+            layers += [nn.LayerNorm(out_features), nn.GELU()]
             if dropout > 0:
                 layers.append(nn.Dropout(dropout))
     return nn.Sequential(*layers)
@@ -29,7 +29,7 @@ class RNA2Flow(nn.Module):
         z = self.encode(x)
         if n_draws > 1:
             z = z.repeat_interleave(n_draws, dim=0)
-        noise = torch.randn(len(z), self.noise_dim, device=z.device)
+        noise = torch.randn(len(z), self.noise_dim, dtype=z.dtype, device=z.device)
         return self.decoder(torch.cat([z, noise], dim=1))
 
 

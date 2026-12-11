@@ -9,7 +9,8 @@ import torch
 
 def load_config(path):
     import yaml
-    with open(path) as f:
+
+    with open(path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 
@@ -33,7 +34,11 @@ class PairedData:
         self.pop_key = pop_key
         self.device = device
 
-        shared = sorted(set(self.rna.obs.sample_id) & set(self.flow.obs.sample_id) & set(self.samples.index))
+        shared = sorted(
+            set(self.rna.obs["sample_id"])
+            & set(self.flow.obs["sample_id"])
+            & set(self.samples.index)
+        )
         self.sample_ids = shared
         self.genes = list(self.rna.var_names)
         self.markers = list(self.flow.var_names)
@@ -43,8 +48,12 @@ class PairedData:
 
     def _group(self, adata):
         out = {}
-        X = _dense(adata.X).astype(np.float32)
-        pops = adata.obs[self.pop_key].astype(str).values if self.pop_key in adata.obs else None
+        X = _dense(adata.X).astype(np.float32, copy=False)
+        pops = (
+            adata.obs[self.pop_key].astype(str).to_numpy()
+            if self.pop_key in adata.obs
+            else None
+        )
         for sid, idx in adata.obs.groupby("sample_id", observed=True).indices.items():
             if sid not in self.sample_ids:
                 continue
@@ -56,10 +65,15 @@ class PairedData:
 
     @property
     def has_pops(self):
-        return next(iter(self._rna.values()))["pop"] is not None and next(iter(self._flow.values()))["pop"] is not None
+        if not self._rna or not self._flow:
+            return False
+        return (
+            next(iter(self._rna.values()))["pop"] is not None
+            and next(iter(self._flow.values()))["pop"] is not None
+        )
 
     def flow_stats(self, sids):
-        X = torch.cat([self._flow[s]["X"] for s in sids])
+        X = torch.cat([self._flow[s]["X"] for s in sids if s in self._flow])
         return X.mean(0), X.std(0).clamp_min(1e-6)
 
     def standardize_flow(self, mean, std):
@@ -94,18 +108,20 @@ def make_donor_split(samples_csv, out_path, val_frac=0.15, test_frac=0.15, seed=
     rng.shuffle(donors)
     n_test = int(len(donors) * test_frac)
     n_val = int(len(donors) * val_frac)
-    split = {
-        "test": donors[:n_test].tolist(),
-        "val": donors[n_test:n_test + n_val].tolist(),
-        "train": donors[n_test + n_val:].tolist(),
+    test_donors = set(donors[:n_test])
+    val_donors = set(donors[n_test:n_test + n_val])
+    train_donors = set(donors[n_test + n_val:])
+    out = {
+        "test": df[df["donor_id"].isin(test_donors)]["sample_id"].tolist(),
+        "val": df[df["donor_id"].isin(val_donors)]["sample_id"].tolist(),
+        "train": df[df["donor_id"].isin(train_donors)]["sample_id"].tolist(),
     }
-    out = {k: df[df.donor_id.isin(v)].sample_id.tolist() for k, v in split.items()}
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w") as f:
+    with open(out_path, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=2)
     return out
 
 
 def load_split(path):
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         return json.load(f)

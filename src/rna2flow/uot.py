@@ -6,8 +6,10 @@ def sq_dist(x, y):
     return 0.5 * torch.cdist(x, y) ** 2 / x.shape[1]
 
 
-def _uniform(n, device):
-    return torch.full((n,), 1.0 / n, device=device)
+def _uniform(n, device, dtype=torch.get_default_dtype()):
+    if n == 0:
+        return torch.empty(0, dtype=dtype, device=device)
+    return torch.full((n,), 1.0 / n, dtype=dtype, device=device)
 
 
 def sinkhorn_potentials(C, a, b, eps, rho, iters=100):
@@ -23,8 +25,8 @@ def sinkhorn_potentials(C, a, b, eps, rho, iters=100):
 
 
 def uot_cost(x, y, eps=0.1, rho=1.0, iters=100, a=None, b=None):
-    a = _uniform(len(x), x.device) if a is None else a
-    b = _uniform(len(y), y.device) if b is None else b
+    a = _uniform(len(x), x.device, x.dtype) if a is None else a
+    b = _uniform(len(y), y.device, y.dtype) if b is None else b
     C = sq_dist(x, y)
     with torch.no_grad():
         f, g = sinkhorn_potentials(C, a, b, eps, rho, iters)
@@ -50,7 +52,7 @@ def sinkhorn_divergence(x, y, eps=0.1, rho=1.0, iters=100):
 @torch.no_grad()
 def kept_mass(x, y, eps=0.1, rho=1.0, iters=200):
     # fraction of each point's mass that gets transported (1 = fully matched)
-    a, b = _uniform(len(x), x.device), _uniform(len(y), y.device)
+    a, b = _uniform(len(x), x.device, x.dtype), _uniform(len(y), y.device, y.dtype)
     C = sq_dist(x, y)
     f, g = sinkhorn_potentials(C, a, b, eps, rho, iters)
     log_plan = a.log()[:, None] + b.log()[None, :] + (f[:, None] + g[None, :] - C) / eps

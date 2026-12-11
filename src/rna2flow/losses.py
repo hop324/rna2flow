@@ -15,8 +15,17 @@ def per_population_loss(gen, gen_pop, real, real_pop, ot_cfg, min_cells=5):
         gi, ri = gen_pop == p, real_pop == p
         if gi.sum() < min_cells or ri.sum() < min_cells:
             continue
-        losses.append(sinkhorn_divergence(gen[torch.from_numpy(gi).to(gen.device)], real[torch.from_numpy(ri).to(real.device)],
-                                          ot_cfg["eps"], ot_cfg["rho"], ot_cfg["iters"]))
+        gi_tensor = torch.as_tensor(gi, dtype=torch.bool, device=gen.device)
+        ri_tensor = torch.as_tensor(ri, dtype=torch.bool, device=real.device)
+        losses.append(
+            sinkhorn_divergence(
+                gen[gi_tensor],
+                real[ri_tensor],
+                ot_cfg["eps"],
+                ot_cfg["rho"],
+                ot_cfg["iters"],
+            )
+        )
     if not losses:
         return gen.sum() * 0
     return torch.stack(losses).mean()

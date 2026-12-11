@@ -11,7 +11,7 @@ BASE_FREQ = np.array([0.30, 0.20, 0.12, 0.10, 0.26, 0.02])
 AGE_SLOPE = np.array([-0.035, 0.025, 0.01, -0.005, 0.005, 0.0])
 
 
-def simulate(out_dir, n_donors=60, timepoints=2, n_genes=500, n_markers=20, latent_dim=10,
+def simulate(out_dir, n_donors=60, timepoints=2, n_genes=30000, n_markers=20, latent_dim=10,
              rna_cells=(800, 1500), flow_cells=(2000, 4000), seed=0):
     rng = np.random.default_rng(seed)
     k = len(POPS)
