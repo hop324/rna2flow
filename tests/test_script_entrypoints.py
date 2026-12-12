@@ -16,6 +16,7 @@ ENTRYPOINTS = [
     ("prepare_rna.py", "input"),
     ("train_classifier.py", "--device"),
     ("train_generator.py", "--device"),
+    ("transfer_flow_labels.py", "--draws"),
 ]
 
 

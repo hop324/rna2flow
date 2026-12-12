@@ -27,6 +27,7 @@ scripts/
   train_generator.py
   train_classifier.py
   evaluate.py
+  transfer_flow_labels.py   post-training RNA weights for labeled flow classes
 configs/
   default.yaml   full settings
   quick.yaml     small run for checking the pipeline
@@ -73,6 +74,40 @@ and the gating evaluation. Make the split with `rna2flow.data.make_donor_split`.
 3. Accuracy / precision against known age class
 4. Population frequencies, real vs generated (generated cells gated with a kNN fit on labeled real cells)
 5. Fraction of each real population's mass kept by the UOT plan (low means the loss is dropping it)
+
+## RNA distributions associated with flow classes
+
+After training, transfer the real flow cell labels back to the RNA cells in
+each paired sample:
+
+```bash
+python scripts/transfer_flow_labels.py --config configs/quick.yaml --split test --draws 10
+```
+
+The script uses the saved generator and flow standardization, with independent
+generator noise draws, and computes a separate unbalanced OT coupling to the
+sample's labeled real flow cells for each draw. It does not use a kNN gate.
+Flow labels must be present in the configured `pop_key` column. Features and
+their order must match the checkpoint. Use `--sample-id` (repeatable) to select
+samples, `--output` to set the output path, and `--device` to select CPU or GPU.
+The output is not overwritten if it already exists.
+
+The CSV has one row per RNA cell and flow class, including `cell_id`,
+`sample_id`, `donor_id`, `flow_class`, `class_mass`, `relative_mass`, and
+`class_weight`. `class_mass` is the mean transported mass to that class,
+relative to the cell's initial mass; `relative_mass` is its sum across classes.
+For a class's RNA distribution, use `class_mass` as the cell weight and
+normalize within that class, preferably within donor before combining donors.
+`class_weight` is `class_mass / relative_mass` and sums to one per cell, but
+can look confident even when little mass was transported. Unbalanced OT mass
+can exceed one; inspect low `relative_mass` rather than treating it as a
+probability. Classes absent from a sample receive zero mass.
+
+These are model-dependent associations, not observed cell pairs. The analysis
+uses the selected samples' labeled flow data, including test labels when
+`--split test` is selected; it is not an independent test of label prediction.
+The transport calculation uses a full RNA-by-flow cost matrix for each sample
+and draw, so large samples may require substantial memory and computation.
 
 ## Knobs worth tuning
 
