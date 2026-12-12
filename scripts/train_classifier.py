@@ -27,7 +27,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     data = PairedData(cfg["data_dir"], cfg["pop_key"], args.device)
-    split = load_split(cfg["split_path"])
+    split = load_split(cfg["split_path"], cfg.get("trial"))
     train_ids = [s for s in split["train"] if s in data.sample_ids]
     val_ids = [s for s in split["val"] if s in data.sample_ids]
 

@@ -33,7 +33,7 @@ KIT, DONOR, VISIT, AGE, YEAR = (
 p = argparse.ArgumentParser()
 p.add_argument("--allen-dir", default="data/allen")
 p.add_argument("--out-dir", default="data/allen_processed")
-p.add_argument("--n-hvg", type=int, default=2000)
+p.add_argument("--n-hvg", type=int, default=10000)
 p.add_argument("--max-cells", type=int, default=3000, help="per sample")
 p.add_argument("--pop-col", default="AIFI_L3")
 p.add_argument("--val-frac", type=float, default=0.17)

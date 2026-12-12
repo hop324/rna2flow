@@ -122,6 +122,16 @@ def make_donor_split(samples_csv, out_path, val_frac=0.15, test_frac=0.15, seed=
     return out
 
 
-def load_split(path):
+def load_split(path, trial=None):
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        splits = json.load(f)
+    if {"train", "val", "test"} <= splits.keys():
+        if trial is not None:
+            raise ValueError("A trial was specified for a single-split file")
+        return splits
+    if trial is None:
+        raise ValueError("A trial must be specified for a multi-split file")
+    key = str(trial)
+    if key not in splits:
+        raise ValueError(f"Trial {key} not found in {path}")
+    return splits[key]

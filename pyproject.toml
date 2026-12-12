@@ -9,8 +9,9 @@ requires-python = ">=3.10"
 dependencies = [
     "torch>=2.1",
     "numpy<2",
-    "pandas",
+    "pandas<3",  # AnnData <0.12 cannot write pandas 3 string arrays by default
     "scikit-learn",
+    "scipy<1.17",  # AnnData <0.12 requires SciPy's sparse index validation
     "anndata>=0.10,<0.12",
     "zarr<3",
     "pyyaml",

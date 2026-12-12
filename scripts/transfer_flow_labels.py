@@ -51,7 +51,7 @@ def main():
         p.error("--draws and --batch-size must be positive")
 
     cfg = load_config(args.config)
-    split = load_split(cfg["split_path"])
+    split = load_split(cfg["split_path"], cfg.get("trial"))
     ids = (
         list(dict.fromkeys(s for values in split.values() for s in values))
         if args.split == "all"

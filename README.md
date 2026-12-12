@@ -42,6 +42,20 @@ python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,prep]"
 ```
 
+### Docker
+
+Build the image with CUDA 12.4 PyTorch and the preparation and test dependencies:
+
+```bash
+docker build -t rna2flow .
+docker run --rm -it --gpus all --mount type=bind,source="$(pwd)",target=/app rna2flow
+```
+
+The bind mount keeps data and outputs on the host. GPU access requires the NVIDIA
+Container Toolkit and a compatible NVIDIA driver. To use a specific GPU instead
+of all GPUs, replace `--gpus all` with `--gpus '"device=6"'` (using the desired
+device number).
+
 ## Quick run on synthetic data
 
 ```bash
@@ -55,6 +69,28 @@ pytest
 The synthetic data drops 80% of plasmablasts from RNA, so a working model should
 under-generate them. That is the rare-population failure mode from the proposal.
 
+## Multiple Allen trials
+
+With the raw Allen files in `data/allen`, run, for example:
+
+```bash
+python scripts/run_trials.py --config configs/allen.yaml --trials 5 --allen-dir data/allen
+```
+
+Each trial randomly splits donors into train, validation, and test sets, selects
+10,000 HVGs by default using only that trial's training donors, trains both models, and evaluates
+the test set. The config seed plus the trial number makes the runs reproducible;
+random splits can coincide. Use `--n-hvg` to change the gene count and `--help`
+for split fractions, cell limits, and device options.
+
+All splits are stored together in `data/allen_processed/trials/split.json`, keyed
+by `"0"` through `"4"` in this example. Processed data and results are isolated
+under `data/allen_processed/trials/<trial>/` and `runs/allen/trials/<trial>/`.
+Each results directory contains a `config.yaml` that can be used to rerun
+evaluation or label transfer for that trial. Existing trial outputs are not
+overwritten; choose new `data_dir` and `out_dir` values in the config to start
+another run.
+
 ## Data format
 
 Everything goes in one directory (`data_dir` in the config):
@@ -64,7 +100,7 @@ Everything goes in one directory (`data_dir` in the config):
 | `rna.h5ad` | log-normalized expression; `obs`: `sample_id`, `donor_id`, optional `population` |
 | `flow.h5ad` | transformed marker intensities (arcsinh for FCS; as released for Allen); `obs`: `sample_id`, `donor_id`, optional `population` |
 | `samples.csv` | `sample_id`, `donor_id`, `age` |
-| `split.json` | `{"train": [...], "val": [...], "test": [...]}` sample ids, split by donor |
+| `split.json` | `{"train": [...], "val": [...], "test": [...]}` sample IDs, split by donor; trial runs instead map trial numbers to splits |
 
 `population` labels must use the same names in both modalities for the per-population loss
 and the gating evaluation. Make the split with `rna2flow.data.make_donor_split`.

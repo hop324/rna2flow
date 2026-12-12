@@ -32,7 +32,7 @@ def main():
     cfg = load_config(args.config)
     out = Path(cfg["out_dir"])
     data = PairedData(cfg["data_dir"], cfg["pop_key"], args.device)
-    split = load_split(cfg["split_path"])
+    split = load_split(cfg["split_path"], cfg.get("trial"))
     stats = torch.load(out / "flow_stats.pt")
     data.standardize_flow(stats["mean"].to(args.device), stats["std"].to(args.device))
 

@@ -14,6 +14,7 @@ ENTRYPOINTS = [
     ("make_synthetic.py", "--donors"),
     ("prepare_flow.py", "manifest"),
     ("prepare_rna.py", "input"),
+    ("run_trials.py", "--trials"),
     ("train_classifier.py", "--device"),
     ("train_generator.py", "--device"),
     ("transfer_flow_labels.py", "--draws"),
@@ -72,3 +73,12 @@ def test_synthetic_cli_runs_with_parsed_arguments(monkeypatch, tmp_path, capsys)
         ("split", tmp_path / "samples.csv", tmp_path / "split.json", 7),
     ]
     assert "train=1 samples" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("count", ["0", "-1"])
+def test_trial_count_must_be_positive(count, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["run_trials.py", "--trials", count])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(SCRIPTS / "run_trials.py"), run_name="__main__")
+    assert exc.value.code == 2
+    assert "--trials must be positive" in capsys.readouterr().err
