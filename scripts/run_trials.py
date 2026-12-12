@@ -18,7 +18,7 @@ def main():
     p.add_argument("--config", default="configs/allen.yaml")
     add_path_arguments(p)
     p.add_argument("--trials", type=int, required=True)
-    p.add_argument("--allen-dir", default="data/allen")
+    p.add_argument("--raw-dir", "--allen-dir", default="data/allen")
     p.add_argument("--rna-file", type=Path, help="Override the raw RNA h5ad path")
     p.add_argument(
         "--flow-fractions", type=Path, help="Override the flow fractions CSV path"
@@ -86,8 +86,8 @@ def main():
             [
                 sys.executable,
                 str(scripts / "prepare_allen.py"),
-                "--allen-dir",
-                args.allen_dir,
+                "--raw-dir",
+                args.raw_dir,
                 "--out-dir",
                 str(data_dir),
                 "--n-hvg",
@@ -117,8 +117,8 @@ def main():
                 sys.executable,
                 str(scripts / "prepare_allen_flow.py"),
                 "allen",
-                "--allen-dir",
-                args.allen_dir,
+                "--raw-dir",
+                args.raw_dir,
                 "--out-dir",
                 str(data_dir),
                 "--max-cells",

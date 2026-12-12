@@ -140,11 +140,14 @@ def test_allen_trials_end_to_end(tmp_path):
     output_root = tmp_path / "model output"
     split_path = tmp_path / "custom split" / "splits.json"
     command = [
-        str(scripts / "run_trials.sh"),
+        sys.executable,
+        str(scripts / "run_trials.py"),
         "--config",
         str(config),
         "--trials",
         "2",
+        "--raw-dir",
+        str(allen.relative_to(tmp_path)),
         "--rna-file",
         str(rna_path.relative_to(tmp_path)),
         "--flow-fractions",
@@ -168,7 +171,6 @@ def test_allen_trials_end_to_end(tmp_path):
         "OPENBLAS_NUM_THREADS": "1",
         "MKL_NUM_THREADS": "1",
         "NUMBA_NUM_THREADS": "1",
-        "PYTHON": sys.executable,
     }
     result = subprocess.run(
         command, cwd=tmp_path, env=env, capture_output=True, text=True, check=False
@@ -261,7 +263,7 @@ def test_allen_trials_end_to_end(tmp_path):
                 sys.executable,
                 str(scripts / script),
                 *extra,
-                "--allen-dir",
+                "--raw-dir",
                 str(allen),
                 "--out-dir",
                 str(legacy_data),

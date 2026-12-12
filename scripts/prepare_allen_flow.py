@@ -82,11 +82,11 @@ def check_event_labels(events, fractions, sample_ids, atol=1e-6):
 
 def allen(args):
     """Prepare labeled Allen flow events for the matched RNA samples."""
-    allen_dir, out = Path(args.allen_dir), Path(args.out_dir)
+    raw_dir, out = Path(args.raw_dir), Path(args.out_dir)
     fractions_path = (
-        args.flow_fractions or allen_dir / "sound-life_bcell_population_fractions.csv"
+        args.flow_fractions or raw_dir / "sound-life_bcell_population_fractions.csv"
     )
-    events_path = args.flow_events or allen_dir / "sound-life_bcell_labeled-events.csv"
+    events_path = args.flow_events or raw_dir / "sound-life_bcell_labeled-events.csv"
     samples = pd.read_csv(out / "samples.csv")
     split = json.loads((out / "split.json").read_text())
     sid2split = {s: name for name, ids in split.items() for s in ids}
@@ -239,7 +239,7 @@ def main():
     sub = p.add_subparsers(dest="source", required=True)
 
     a = sub.add_parser("allen", help="Allen Sound Life labeled events CSV")
-    a.add_argument("--allen-dir", default="data/allen")
+    a.add_argument("--raw-dir", "--allen-dir", default="data/allen")
     a.add_argument(
         "--flow-fractions", type=Path, help="Override the flow fractions CSV path"
     )

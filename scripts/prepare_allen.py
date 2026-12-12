@@ -34,7 +34,7 @@ def main():
     from rna2flow.preprocessing import normalize_log1p_sparse
 
     p = argparse.ArgumentParser()
-    p.add_argument("--allen-dir", default="data/allen")
+    p.add_argument("--raw-dir", "--allen-dir", default="data/allen")
     p.add_argument("--rna-file", type=Path, help="Override the raw RNA h5ad path")
     p.add_argument(
         "--flow-fractions", type=Path, help="Override the flow fractions CSV path"
@@ -51,12 +51,12 @@ def main():
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
 
-    allen, out = Path(args.allen_dir), Path(args.out_dir)
-    rna_path = args.rna_file or allen / "sound_life_b_plasma.h5ad"
+    raw_dir, out = Path(args.raw_dir), Path(args.out_dir)
+    rna_path = args.rna_file or raw_dir / "sound_life_b_plasma.h5ad"
     fractions_path = (
-        args.flow_fractions or allen / "sound-life_bcell_population_fractions.csv"
+        args.flow_fractions or raw_dir / "sound-life_bcell_population_fractions.csv"
     )
-    events_path = args.flow_events or allen / "sound-life_bcell_labeled-events.csv"
+    events_path = args.flow_events or raw_dir / "sound-life_bcell_labeled-events.csv"
     out.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------------- step 2: match samples

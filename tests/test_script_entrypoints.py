@@ -1,4 +1,8 @@
+import argparse
+import json
+import os
 import runpy
+import subprocess
 import sys
 import types
 from pathlib import Path
@@ -96,6 +100,33 @@ def test_trial_count_must_be_positive(count, monkeypatch, capsys):
     assert "--trials must be positive" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    ("script", "extra"),
+    [
+        ("prepare_allen.py", []),
+        ("prepare_allen_flow.py", ["allen"]),
+        ("run_trials.py", ["--trials", "1"]),
+    ],
+)
+@pytest.mark.parametrize("option", ["--raw-dir", "--allen-dir"])
+def test_raw_directory_option_and_compatibility_alias(
+    script, extra, option, monkeypatch, tmp_path
+):
+    original = argparse.ArgumentParser.parse_args
+
+    def check_args(parser, *args, **kwargs):
+        parsed = original(parser, *args, **kwargs)
+        assert parsed.raw_dir == str(tmp_path)
+        raise SystemExit(0)
+
+    monkeypatch.setattr(argparse.ArgumentParser, "parse_args", check_args)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setattr(sys, "argv", [script, *extra, option, str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        runpy.run_path(str(SCRIPTS / script), run_name="__main__")
+    assert exc.value.code == 0
+
+
 @pytest.mark.parametrize("collision", ["same-root", "split-in-output"])
 def test_trial_path_collisions_fail_before_preparing_data(
     collision, monkeypatch, tmp_path, capsys
@@ -124,3 +155,53 @@ def test_trial_path_collisions_fail_before_preparing_data(
     assert "must not" in capsys.readouterr().err
     assert not data.exists()
     assert not out.exists()
+
+
+def test_shell_starts_docker_with_overridden_paths(monkeypatch, tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        "#!/usr/bin/env python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+    )
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    raw = tmp_path / "raw data"
+    raw.mkdir()
+    data = tmp_path / "processed data"
+    out = tmp_path / "output data"
+    split = tmp_path / "splits" / "split.json"
+    config = tmp_path / "config.yaml"
+    config.write_text("{}")
+    shell = SCRIPTS.parent / "shells" / "run_trials.sh"
+    command = [
+        str(shell),
+        "--trials",
+        "2",
+        f"--raw-dir={raw.name}",
+        "--data-dir",
+        data.name,
+        "--out-dir",
+        out.name,
+        "--split-path",
+        str(split.relative_to(tmp_path)),
+        "--config",
+        config.name,
+    ]
+    result = subprocess.run(
+        command, cwd=tmp_path, check=True, capture_output=True, text=True
+    )
+    args = json.loads(result.stdout)
+    assert args[0] == "run"
+    assert args[args.index("--user") + 1] == f"{os.getuid()}:{os.getgid()}"
+    volumes = [args[i + 1] for i, value in enumerate(args) if value == "--volume"]
+    assert f"{raw}:{raw}:ro" in volumes
+    assert f"{data}:{data}:rw" in volumes
+    assert f"{out}:{out}:rw" in volumes
+    assert f"{split.parent}:{split.parent}:rw" in volumes
+    assert f"{config}:/tmp/rna2flow-config.yaml:ro" in volumes
+    assert args[args.index("--raw-dir") + 1] == str(raw)
+    assert args[args.index("--data-dir") + 1] == str(data)
+    assert args[args.index("--out-dir") + 1] == str(out)
+    assert args[args.index("--split-path") + 1] == str(split)
+    assert args[-2:] == ["--trials", "2"]

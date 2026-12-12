@@ -47,8 +47,8 @@ pip install -e ".[dev,prep]"
 Build the image with CUDA 12.4 PyTorch and the preparation and test dependencies:
 
 ```bash
-docker build -t rna2flow .
-docker run --rm -it --gpus all --mount type=bind,source="$(pwd)",target=/app rna2flow
+docker build -t rna2flow:local .
+docker run --rm -it --gpus all --mount type=bind,source="$(pwd)",target=/app rna2flow:local
 ```
 
 The bind mount keeps data and outputs on the host. GPU access requires the NVIDIA
@@ -74,14 +74,23 @@ under-generate them. That is the rare-population failure mode from the proposal.
 From the project directory, pass the raw data, processed-data and output paths:
 
 ```bash
-./scripts/run_trials.sh --trials 5 --allen-dir /path/to/allen \
+./shells/run_trials.sh --trials 5 --raw-dir /path/to/allen \
   --data-dir /path/to/processed --out-dir /path/to/results
 ```
 
-The shell script forwards all options to `run_trials.py`; set `PYTHON` to select
-the Python interpreter. Use `--config` for another configuration and `--split-path`
+The shell script starts `rna2flow:local` with Docker and runs the Python workflow
+inside it. Set `DOCKER_IMAGE` in the script to use another image. It mounts the
+project, the selected raw inputs, and the processed-data and output directories;
+outputs are written with the invoking user's UID and groups. Set `DATA_DIR` and
+`OUT_DIR` in the script or pass their options, even if the config names them.
+Use `--config` for another configuration and `--split-path`
 to choose the shared split JSON location. The individual raw input paths can
 instead be supplied with `--rna-file`, `--flow-fractions`, and `--flow-events`.
+Alternatively, edit the settings at the top of `shells/run_trials.sh`, including
+`TRIALS` and the paths, and run it without arguments. An optional `GPU` setting
+selects the host GPU (for example, `6`); that GPU appears as `cuda:0` inside
+the container. An empty `GPU` exposes all GPUs. Command-line options override
+the edited settings. `TRIALS` must be set in the script or passed explicitly.
 Relative paths are resolved from the invoking directory.
 To run from elsewhere, invoke the shell script by its path.
 
@@ -101,7 +110,8 @@ overwritten; choose new paths to start another run.
 The generator, classifier, evaluation, and label-transfer scripts also accept
 `--data-dir`, `--split-path`, and `--out-dir` to override paths in `--config`.
 The Allen preparation scripts accept the raw-file overrides above in addition
-to `--allen-dir` and `--out-dir`.
+to `--raw-dir` and `--out-dir`. The previous `--allen-dir` spelling remains
+available as an alias.
 
 ## Data format
 
