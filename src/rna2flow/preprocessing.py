@@ -22,8 +22,10 @@ def normalize_log1p_sparse(adata, target_sum=1e4, chunk_size=1000):
     X.sum_duplicates()
     totals = np.asarray(X.sum(axis=1)).ravel()
     factors = np.divide(
-        np.float32(target_sum), totals,
-        out=np.zeros_like(totals), where=totals > 0,
+        np.float32(target_sum),
+        totals,
+        out=np.zeros_like(totals),
+        where=totals > 0,
     )
     for start in range(0, X.shape[0], chunk_size):
         end = min(start + chunk_size, X.shape[0])
@@ -31,7 +33,7 @@ def normalize_log1p_sparse(adata, target_sum=1e4, chunk_size=1000):
         values = X.data[lo:hi]
         if not np.isfinite(values).all() or (values < 0).any():
             raise ValueError("Counts must be finite and nonnegative.")
-        values *= np.repeat(factors[start:end], np.diff(X.indptr[start:end + 1]))
+        values *= np.repeat(factors[start:end], np.diff(X.indptr[start : end + 1]))
         np.log1p(values, out=values)
         if not np.isfinite(values).all():
             raise ValueError("Normalization produced nonfinite values.")

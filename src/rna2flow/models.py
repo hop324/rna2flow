@@ -16,11 +16,21 @@ def mlp(sizes, dropout=0.0, last_act=False):
 class RNA2Flow(nn.Module):
     """Conditional generator: RNA cell -> latent (+ noise) -> flow marker profile."""
 
-    def __init__(self, n_genes, n_markers, latent_dim=32, noise_dim=8, hidden=(512, 256), dropout=0.1):
+    def __init__(
+        self,
+        n_genes,
+        n_markers,
+        latent_dim=32,
+        noise_dim=8,
+        hidden=(512, 256),
+        dropout=0.1,
+    ):
         super().__init__()
         self.noise_dim = noise_dim
         self.encoder = mlp([n_genes, *hidden, latent_dim], dropout)
-        self.decoder = mlp([latent_dim + noise_dim, *reversed(hidden), n_markers], dropout)
+        self.decoder = mlp(
+            [latent_dim + noise_dim, *reversed(hidden), n_markers], dropout
+        )
 
     def encode(self, x):
         return self.encoder(x)

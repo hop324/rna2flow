@@ -1,4 +1,5 @@
 """Toy paired RNA/flow data with age-dependent composition, for testing the pipeline."""
+
 from pathlib import Path
 
 import anndata as ad
@@ -11,8 +12,17 @@ BASE_FREQ = np.array([0.30, 0.20, 0.12, 0.10, 0.26, 0.02])
 AGE_SLOPE = np.array([-0.035, 0.025, 0.01, -0.005, 0.005, 0.0])
 
 
-def simulate(out_dir, n_donors=60, timepoints=2, n_genes=30000, n_markers=20, latent_dim=10,
-             rna_cells=(800, 1500), flow_cells=(2000, 4000), seed=0):
+def simulate(
+    out_dir,
+    n_donors=60,
+    timepoints=2,
+    n_genes=30000,
+    n_markers=20,
+    latent_dim=10,
+    rna_cells=(800, 1500),
+    flow_cells=(2000, 4000),
+    seed=0,
+):
     rng = np.random.default_rng(seed)
     k = len(POPS)
 
@@ -31,7 +41,14 @@ def simulate(out_dir, n_donors=60, timepoints=2, n_genes=30000, n_markers=20, la
             sid = f"{donor}_T{t}"
             freq = np.clip(BASE_FREQ + AGE_SLOPE * (age - 55) / 10, 0.005, None)
             freq = rng.dirichlet(freq * 200)
-            samples.append({"sample_id": sid, "donor_id": donor, "age": round(age, 1), "timepoint": t})
+            samples.append(
+                {
+                    "sample_id": sid,
+                    "donor_id": donor,
+                    "age": round(age, 1),
+                    "timepoint": t,
+                }
+            )
 
             # RNA: drop most plasmablasts to mimic loss during scRNA processing
             n = rng.integers(*rna_cells)
@@ -43,15 +60,33 @@ def simulate(out_dir, n_donors=60, timepoints=2, n_genes=30000, n_markers=20, la
             rate = np.exp(np.clip(z @ gene_load, -4, 4))
             counts = rng.poisson(rate)
             rna_X.append(np.log1p(counts / counts.sum(1, keepdims=True) * 1e4))
-            rna_obs.append(pd.DataFrame({"sample_id": sid, "donor_id": donor, "population": np.array(POPS)[labels]}))
+            rna_obs.append(
+                pd.DataFrame(
+                    {
+                        "sample_id": sid,
+                        "donor_id": donor,
+                        "population": np.array(POPS)[labels],
+                    }
+                )
+            )
 
             n = rng.integers(*flow_cells)
             labels = rng.choice(k, size=n, p=freq)
             z = centers[labels] + rng.normal(0, 0.5, size=(n, latent_dim))
-            intensity = np.exp(np.tanh(z @ marker_load) * 3 + protein_only[labels]) * 200
+            intensity = (
+                np.exp(np.tanh(z @ marker_load) * 3 + protein_only[labels]) * 200
+            )
             intensity += rng.normal(0, 30, size=intensity.shape)
             flow_X.append(np.arcsinh(intensity / 150))
-            flow_obs.append(pd.DataFrame({"sample_id": sid, "donor_id": donor, "population": np.array(POPS)[labels]}))
+            flow_obs.append(
+                pd.DataFrame(
+                    {
+                        "sample_id": sid,
+                        "donor_id": donor,
+                        "population": np.array(POPS)[labels],
+                    }
+                )
+            )
 
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)

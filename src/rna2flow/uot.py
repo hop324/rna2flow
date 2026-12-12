@@ -37,7 +37,10 @@ def uot_cost(x, y, eps=0.1, rho=1.0, iters=100, a=None, b=None):
     cross = -eps * (plan_mass - a.sum() * b.sum())
     if rho is None:
         return (a * f).sum() + (b * g).sum() + cross
-    marg = rho * (a * (1 - torch.exp(-f / rho))).sum() + rho * (b * (1 - torch.exp(-g / rho))).sum()
+    marg = (
+        rho * (a * (1 - torch.exp(-f / rho))).sum()
+        + rho * (b * (1 - torch.exp(-g / rho))).sum()
+    )
     return marg + cross
 
 

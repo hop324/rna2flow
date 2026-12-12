@@ -109,8 +109,8 @@ def make_donor_split(samples_csv, out_path, val_frac=0.15, test_frac=0.15, seed=
     n_test = int(len(donors) * test_frac)
     n_val = int(len(donors) * val_frac)
     test_donors = set(donors[:n_test])
-    val_donors = set(donors[n_test:n_test + n_val])
-    train_donors = set(donors[n_test + n_val:])
+    val_donors = set(donors[n_test : n_test + n_val])
+    train_donors = set(donors[n_test + n_val :])
     out = {
         "test": df[df["donor_id"].isin(test_donors)]["sample_id"].tolist(),
         "val": df[df["donor_id"].isin(val_donors)]["sample_id"].tolist(),

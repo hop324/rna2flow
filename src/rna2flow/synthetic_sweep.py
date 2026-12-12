@@ -16,8 +16,16 @@ def _rng(seed, stream):
     return np.random.default_rng(np.random.SeedSequence([int(seed), int(stream)]))
 
 
-def make_world(seed, n_donors=40, timepoints=1, n_cells=2000, n_genes=500,
-               n_markers=20, latent_dim=10, calibration_cells=10000):
+def make_world(
+    seed,
+    n_donors=40,
+    timepoints=1,
+    n_cells=2000,
+    n_genes=500,
+    n_markers=20,
+    latent_dim=10,
+    calibration_cells=10000,
+):
     """Draw one simulation world, reused across every condition of a replicate.
 
     The modalities have independent cell states. Only sample-level composition
@@ -35,7 +43,9 @@ def make_world(seed, n_donors=40, timepoints=1, n_cells=2000, n_genes=500,
     population_offset = params.normal(0, 0.6, (k, n_markers))
 
     def flow_readout(z, labels):
-        intensity = np.exp(np.tanh(z @ marker_load) * 3 + population_offset[labels]) * 200
+        intensity = (
+            np.exp(np.tanh(z @ marker_load) * 3 + population_offset[labels]) * 200
+        )
         return np.arcsinh(intensity / 150).astype(np.float32)
 
     # Independent calibration, without evaluation donors or observation noise.
@@ -58,8 +68,14 @@ def make_world(seed, n_donors=40, timepoints=1, n_cells=2000, n_genes=500,
             shift = donor_shift + shift_rng.normal(0, 0.10, latent_dim)
             labels = flow_rng.choice(k, n_cells, p=freq)
             z = centers[labels] + shift + flow_rng.normal(0, 0.5, (n_cells, latent_dim))
-            metadata.append({"sample_id": sid, "donor_id": donor,
-                             "age": round(age, 1), "timepoint": t})
+            metadata.append(
+                {
+                    "sample_id": sid,
+                    "donor_id": donor,
+                    "age": round(age, 1),
+                    "timepoint": t,
+                }
+            )
             frequencies.append(freq)
             shifts.append(shift)
             flow_labels.append(labels)
@@ -69,20 +85,34 @@ def make_world(seed, n_donors=40, timepoints=1, n_cells=2000, n_genes=500,
     labels = np.concatenate(flow_labels)
     n_total = len(samples) * n_cells
     sample_index = np.repeat(np.arange(len(samples)), n_cells)
-    obs = pd.DataFrame({
-        "sample_id": samples.sample_id.to_numpy()[sample_index],
-        "donor_id": samples.donor_id.to_numpy()[sample_index],
-        "population": np.asarray(POPS)[labels],
-    }, index=[f"f{i}" for i in range(n_total)])
+    obs = pd.DataFrame(
+        {
+            "sample_id": samples.sample_id.to_numpy()[sample_index],
+            "donor_id": samples.donor_id.to_numpy()[sample_index],
+            "population": np.asarray(POPS)[labels],
+        },
+        index=[f"f{i}" for i in range(n_total)],
+    )
     return {
-        "seed": int(seed), "n_donors": n_donors, "timepoints": timepoints,
-        "n_cells": n_cells, "n_genes": n_genes, "n_markers": n_markers,
-        "latent_dim": latent_dim, "calibration_cells": calibration_cells,
-        "samples": samples, "frequencies": np.asarray(frequencies),
-        "shifts": np.asarray(shifts), "centers": centers, "gene_load": gene_load,
-        "flow_signal": np.vstack(flow_states), "flow_obs": obs,
+        "seed": int(seed),
+        "n_donors": n_donors,
+        "timepoints": timepoints,
+        "n_cells": n_cells,
+        "n_genes": n_genes,
+        "n_markers": n_markers,
+        "latent_dim": latent_dim,
+        "calibration_cells": calibration_cells,
+        "samples": samples,
+        "frequencies": np.asarray(frequencies),
+        "shifts": np.asarray(shifts),
+        "centers": centers,
+        "gene_load": gene_load,
+        "flow_signal": np.vstack(flow_states),
+        "flow_obs": obs,
         "signal_scale": signal_scale.astype(np.float32),
-        "flow_epsilon": _rng(seed, 5).standard_normal((n_total, n_markers)).astype(np.float32),
+        "flow_epsilon": _rng(seed, 5)
+        .standard_normal((n_total, n_markers))
+        .astype(np.float32),
     }
 
 
@@ -107,17 +137,27 @@ def make_rna(world, retention=1.0):
         cdf = freq.cumsum()
         cdf[-1] = 1.0
         labels = np.searchsorted(cdf, label_rng.random(n), side="right")
-        z = (world["centers"][labels] + world["shifts"][i]
-             + latent_rng.normal(0, 0.5, (n, world["latent_dim"])))
+        z = (
+            world["centers"][labels]
+            + world["shifts"][i]
+            + latent_rng.normal(0, 0.5, (n, world["latent_dim"]))
+        )
         rates = np.exp(np.clip(z @ world["gene_load"], -4, 4))
         counts = count_rng.poisson(rates).astype(np.float32)
         totals = counts.sum(1, keepdims=True)
-        values = np.divide(counts * 1e4, totals, out=np.zeros_like(counts), where=totals > 0)
+        values = np.divide(
+            counts * 1e4, totals, out=np.zeros_like(counts), where=totals > 0
+        )
         arrays.append(np.log1p(values))
-        observations.append(pd.DataFrame({
-            "sample_id": row.sample_id, "donor_id": row.donor_id,
-            "population": np.asarray(POPS)[labels],
-        }))
+        observations.append(
+            pd.DataFrame(
+                {
+                    "sample_id": row.sample_id,
+                    "donor_id": row.donor_id,
+                    "population": np.asarray(POPS)[labels],
+                }
+            )
+        )
     obs = pd.concat(observations, ignore_index=True)
     obs.index = [f"r{i}" for i in range(len(obs))]
     rna = ad.AnnData(np.vstack(arrays).astype(np.float32), obs=obs)
@@ -130,17 +170,28 @@ def make_flow(world, sigma=0.5):
     """Add independent noise in transformed flow space, relative to signal SD."""
     if not np.isfinite(sigma) or sigma < 0:
         raise ValueError("sigma must be finite and nonnegative.")
-    values = world["flow_signal"] + sigma * world["signal_scale"] * world["flow_epsilon"]
+    values = (
+        world["flow_signal"] + sigma * world["signal_scale"] * world["flow_epsilon"]
+    )
     flow = ad.AnnData(values.astype(np.float32), obs=world["flow_obs"].copy())
     flow.var_names = [f"CD{i}" for i in range(world["n_markers"])]
-    flow.uns["transformation"] = "arcsinh(intensity / 150), then additive Gaussian noise"
+    flow.uns["transformation"] = (
+        "arcsinh(intensity / 150), then additive Gaussian noise"
+    )
     return flow
 
 
 def population_counts(adata, sample_ids):
-    return pd.crosstab(adata.obs.sample_id, adata.obs.population).reindex(
-        index=sample_ids, columns=POPS, fill_value=0,
-    ).fillna(0).astype(int)
+    return (
+        pd.crosstab(adata.obs.sample_id, adata.obs.population)
+        .reindex(
+            index=sample_ids,
+            columns=POPS,
+            fill_value=0,
+        )
+        .fillna(0)
+        .astype(int)
+    )
 
 
 def _sample_means(adata, sample_ids, n_cells):
@@ -151,8 +202,18 @@ def _sample_means(adata, sample_ids, n_cells):
     return np.asarray(adata.X).reshape(len(sample_ids), n_cells, adata.n_vars).mean(1)
 
 
-def write_case(out_dir, world, rna, flow, *, sigma, retention, sweeps,
-               val_frac=0.15, test_frac=0.15):
+def write_case(
+    out_dir,
+    world,
+    rna,
+    flow,
+    *,
+    sigma,
+    retention,
+    sweeps,
+    val_frac=0.15,
+    test_frac=0.15,
+):
     """Write a case compatible with PairedData plus sample-mean regression inputs."""
     out = Path(out_dir)
     if out.exists():
@@ -172,12 +233,21 @@ def write_case(out_dir, world, rna, flow, *, sigma, retention, sweeps,
     rna.write_h5ad(out / "rna.h5ad", compression="gzip")
     flow.write_h5ad(out / "flow.h5ad", compression="gzip")
     world["samples"].to_csv(out / "samples.csv", index=False)
-    split = make_donor_split(out / "samples.csv", out / "split.json",
-                             val_frac=val_frac, test_frac=test_frac, seed=world["seed"])
+    split = make_donor_split(
+        out / "samples.csv",
+        out / "split.json",
+        val_frac=val_frac,
+        test_frac=test_frac,
+        seed=world["seed"],
+    )
     sample_split = {sid: name for name, ids in split.items() for sid in ids}
-    for values, features, name in ((rna_means, rna.var_names, "rna"),
-                                    (flow_means, flow.var_names, "flow")):
-        frame = pd.DataFrame(values, index=pd.Index(sample_ids, name="sample_id"), columns=features)
+    for values, features, name in (
+        (rna_means, rna.var_names, "rna"),
+        (flow_means, flow.var_names, "flow"),
+    ):
+        frame = pd.DataFrame(
+            values, index=pd.Index(sample_ids, name="sample_id"), columns=features
+        )
         frame.insert(0, "donor_id", world["samples"].donor_id.to_numpy())
         frame.insert(1, "split", [sample_split[s] for s in sample_ids])
         frame.to_csv(out / f"{name}_sample_means.csv")
@@ -185,7 +255,12 @@ def write_case(out_dir, world, rna, flow, *, sigma, retention, sweeps,
     count_frames = []
     for name, data in (("rna", rna), ("flow", flow)):
         counts = population_counts(data, sample_ids)
-        long = counts.rename_axis(columns="population").stack().rename("n_cells").reset_index()
+        long = (
+            counts.rename_axis(columns="population")
+            .stack()
+            .rename("n_cells")
+            .reset_index()
+        )
         long["modality"] = name
         long["frequency"] = long.n_cells / world["n_cells"]
         count_frames.append(long)
@@ -193,17 +268,26 @@ def write_case(out_dir, world, rna, flow, *, sigma, retention, sweeps,
     counts.to_csv(out / "population_counts.csv", index=False)
 
     manifest = {
-        "seed": world["seed"], "sweeps": list(sweeps),
-        "flow_noise_sigma": float(sigma), "plasmablast_rna_weight": float(retention),
+        "seed": world["seed"],
+        "sweeps": list(sweeps),
+        "flow_noise_sigma": float(sigma),
+        "plasmablast_rna_weight": float(retention),
         "pairing": "sample only; independent RNA and flow cells, no cell pairs",
-        "n_donors": world["n_donors"], "timepoints": world["timepoints"],
-        "n_samples": len(sample_ids), "rna_cells_per_sample": world["n_cells"],
-        "flow_cells_per_sample": world["n_cells"], "n_genes": world["n_genes"],
-        "n_markers": world["n_markers"], "latent_dim": world["latent_dim"],
-        "populations": POPS, "base_frequencies": BASE_FREQ.tolist(),
+        "n_donors": world["n_donors"],
+        "timepoints": world["timepoints"],
+        "n_samples": len(sample_ids),
+        "rna_cells_per_sample": world["n_cells"],
+        "flow_cells_per_sample": world["n_cells"],
+        "n_genes": world["n_genes"],
+        "n_markers": world["n_markers"],
+        "latent_dim": world["latent_dim"],
+        "populations": POPS,
+        "base_frequencies": BASE_FREQ.tolist(),
         "age_slopes_per_decade": AGE_SLOPE.tolist(),
-        "donor_shift_sd": 0.15, "sample_shift_sd": 0.10,
-        "within_population_latent_sd": 0.5, "dirichlet_concentration": 200,
+        "donor_shift_sd": 0.15,
+        "sample_shift_sd": 0.10,
+        "within_population_latent_sd": 0.5,
+        "dirichlet_concentration": 200,
         "calibration_cells": world["calibration_cells"],
         "flow_signal_scale": world["signal_scale"].tolist(),
         "noise_definition": "sigma * calibration marker SD * independent N(0,1), after arcsinh",
