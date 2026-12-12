@@ -25,6 +25,7 @@ def read_rows(matrix, indices):
 
 
 def main():
+    """Transfer flow cell-type labels to RNA cells using the trained generator."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", default="configs/default.yaml")
     p.add_argument("--split", choices=["train", "val", "test", "all"], default="all")
@@ -137,7 +138,7 @@ def main():
             for sid in ids:
                 ri = np.sort(rna_groups[sid])
                 fi = np.sort(flow_groups[sid])
-                if not len(ri) or not len(fi):
+                if len(ri) == 0 or len(fi) == 0:
                     raise ValueError(f"Sample {sid} has no RNA or flow cells")
                 flow_values = torch.from_numpy(read_rows(flow.X, fi)).to(device)
                 flow_values = (flow_values - mean) / std
