@@ -23,7 +23,9 @@ src/rna2flow/
 scripts/
   make_synthetic.py   build toy dataset + split
   prepare_rna.py      raw counts h5ad -> normalized HVG h5ad
-  prepare_flow.py     FCS files -> arcsinh h5ad
+  prepare_allen.py    Allen: match draws, donor split, normalized HVG rna.h5ad
+  prepare_allen_flow.py  Allen: labeled events -> flow.h5ad
+  prepare_flow.py        FCS files -> arcsinh h5ad
   train_generator.py
   train_classifier.py
   evaluate.py
@@ -60,7 +62,7 @@ Everything goes in one directory (`data_dir` in the config):
 | file | contents |
 |---|---|
 | `rna.h5ad` | log-normalized expression; `obs`: `sample_id`, `donor_id`, optional `population` |
-| `flow.h5ad` | arcsinh marker intensities; `obs`: `sample_id`, `donor_id`, optional `population` |
+| `flow.h5ad` | transformed marker intensities (arcsinh for FCS; as released for Allen); `obs`: `sample_id`, `donor_id`, optional `population` |
 | `samples.csv` | `sample_id`, `donor_id`, `age` |
 | `split.json` | `{"train": [...], "val": [...], "test": [...]}` sample ids, split by donor |
 

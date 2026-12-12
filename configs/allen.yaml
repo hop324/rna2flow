@@ -1,0 +1,35 @@
+data_dir: data/allen_processed
+split_path: data/allen_processed/split.json
+out_dir: runs/allen
+pop_key: population
+seed: 0
+age_bins:
+- 45
+model:
+  latent_dim: 32
+  noise_dim: 8
+  hidden:
+  - 512
+  - 256
+  dropout: 0.1
+ot:
+  eps: 0.05
+  rho: 1.0
+  iters: 100
+train:
+  epochs: 50
+  lr: 0.001
+  weight_decay: 1.0e-05
+  samples_per_step: 4
+  rna_cells_per_sample: 512
+  flow_cells_per_sample: 1024
+  per_pop_weight: 1.0
+classifier:
+  hidden:
+  - 128
+  - 64
+  dropout: 0.2
+  epochs: 30
+  lr: 0.001
+  cells_per_sample: 1024
+  batch_size: 8
