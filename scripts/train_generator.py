@@ -1,3 +1,5 @@
+"""Train the RNA-to-flow generator."""
+
 import argparse
 import json
 from pathlib import Path
@@ -5,7 +7,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from rna2flow.data import PairedData, load_config, load_split
+from rna2flow.cli import add_path_arguments, load_cli_config
+from rna2flow.data import PairedData, load_split
 from rna2flow.losses import sample_loss
 from rna2flow.models import RNA2Flow
 
@@ -14,10 +17,11 @@ def main():
     """Train the RNA-to-flow generator and save its best validation checkpoint."""
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/default.yaml")
+    add_path_arguments(p)
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = p.parse_args()
 
-    cfg = load_config(args.config)
+    cfg = load_cli_config(args)
     torch.manual_seed(cfg["seed"])
     rng = np.random.default_rng(cfg["seed"])
     out = Path(cfg["out_dir"])

@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 import torch
 
-from rna2flow.data import load_config, load_split
+from rna2flow.cli import add_path_arguments, load_cli_config
+from rna2flow.data import load_split
 from rna2flow.label_transfer import transport_class_mass
 from rna2flow.models import RNA2Flow
 
@@ -28,6 +29,7 @@ def main():
     """Transfer flow cell-type labels to RNA cells using the trained generator."""
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", default="configs/default.yaml")
+    add_path_arguments(p)
     p.add_argument("--split", choices=["train", "val", "test", "all"], default="all")
     p.add_argument(
         "--sample-id",
@@ -50,7 +52,7 @@ def main():
     if args.draws < 1 or args.batch_size < 1:
         p.error("--draws and --batch-size must be positive")
 
-    cfg = load_config(args.config)
+    cfg = load_cli_config(args)
     split = load_split(cfg["split_path"], cfg.get("trial"))
     ids = (
         list(dict.fromkeys(s for values in split.values() for s in values))

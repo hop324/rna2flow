@@ -15,7 +15,8 @@ import torch
 from sklearn.metrics import accuracy_score, precision_score
 from sklearn.neighbors import KNeighborsClassifier
 
-from rna2flow.data import PairedData, age_to_class, load_config, load_split
+from rna2flow.cli import add_path_arguments, load_cli_config
+from rna2flow.data import PairedData, age_to_class, load_split
 from rna2flow.losses import sample_loss
 from rna2flow.models import FlowClassifier, RNA2Flow
 from rna2flow.uot import kept_mass
@@ -25,11 +26,12 @@ def main():
     """Evaluate the generator and classifier and write sample-level results."""
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/default.yaml")
+    add_path_arguments(p)
     p.add_argument("--split", default="test")
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = p.parse_args()
 
-    cfg = load_config(args.config)
+    cfg = load_cli_config(args)
     out = Path(cfg["out_dir"])
     data = PairedData(cfg["data_dir"], cfg["pop_key"], args.device)
     split = load_split(cfg["split_path"], cfg.get("trial"))

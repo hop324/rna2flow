@@ -86,6 +86,13 @@ def transfer_data(tmp_path):
 
 def test_cli_transfers_per_sample_and_is_reproducible(transfer_data, monkeypatch):
     config, out = transfer_data
+    cfg = yaml.safe_load(config.read_text())
+    split_path = cfg["split_path"]
+    data_dir = cfg["data_dir"]
+    cfg.update(
+        data_dir="missing-data", split_path="missing-split", out_dir="missing-output"
+    )
+    config.write_text(yaml.safe_dump(cfg))
     script = Path(__file__).resolve().parents[1] / "scripts" / "transfer_flow_labels.py"
     outputs = [out / "first.csv", out / "second.csv"]
     for output in outputs:
@@ -96,6 +103,12 @@ def test_cli_transfers_per_sample_and_is_reproducible(transfer_data, monkeypatch
                 str(script),
                 "--config",
                 str(config),
+                "--data-dir",
+                data_dir,
+                "--split-path",
+                split_path,
+                "--out-dir",
+                str(out),
                 "--device",
                 "cpu",
                 "--draws",

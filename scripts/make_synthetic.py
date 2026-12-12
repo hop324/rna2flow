@@ -1,3 +1,5 @@
+"""Generate synthetic paired RNA and flow data."""
+
 import argparse
 
 from rna2flow.data import make_donor_split

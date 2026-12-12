@@ -81,7 +81,12 @@ def check_event_labels(events, fractions, sample_ids, atol=1e-6):
 
 
 def allen(args):
+    """Prepare labeled Allen flow events for the matched RNA samples."""
     allen_dir, out = Path(args.allen_dir), Path(args.out_dir)
+    fractions_path = (
+        args.flow_fractions or allen_dir / "sound-life_bcell_population_fractions.csv"
+    )
+    events_path = args.flow_events or allen_dir / "sound-life_bcell_labeled-events.csv"
     samples = pd.read_csv(out / "samples.csv")
     split = json.loads((out / "split.json").read_text())
     sid2split = {s: name for name, ids in split.items() for s in ids}
@@ -101,14 +106,14 @@ def allen(args):
             ISOTYPE,
         )
     }
-    events = pd.read_csv(allen_dir / "sound-life_bcell_labeled-events.csv", dtype=cats)
+    events = pd.read_csv(events_path, dtype=cats)
     events = events[events[KIT].isin(set(samples.sample_id))].reset_index(drop=True)
     missing = set(samples.sample_id) - set(events[KIT].astype(str))
     assert not missing, f"no flow events for {sorted(missing)}"
 
     check_event_labels(
         events,
-        pd.read_csv(allen_dir / "sound-life_bcell_population_fractions.csv"),
+        pd.read_csv(fractions_path),
         samples.sample_id,
     )
     print("[flow] event labels match the population fractions under the shared names")
@@ -184,6 +189,7 @@ def allen(args):
 
 
 def fcs(args):
+    """Prepare transformed flow data from an FCS manifest."""
     import flowio
 
     rng = np.random.default_rng(args.seed)
@@ -227,40 +233,52 @@ def fcs(args):
     print(adata)
 
 
-p = argparse.ArgumentParser()
-sub = p.add_subparsers(dest="source", required=True)
+def main():
+    """Parse the flow source and prepare its data."""
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="source", required=True)
 
-a = sub.add_parser("allen", help="Allen Sound Life labeled events CSV")
-a.add_argument("--allen-dir", default="data/allen")
-a.add_argument(
-    "--out-dir",
-    default="data/allen_processed",
-    help="prepare_allen output; flow.h5ad is written here",
-)
-a.add_argument("--max-cells", type=int, default=10000, help="per sample")
-a.add_argument(
-    "--keep-gating",
-    action="store_true",
-    help="keep the Viability and Lin channels as markers",
-)
-a.add_argument("--seed", type=int, default=0)
-a.set_defaults(run=allen)
+    a = sub.add_parser("allen", help="Allen Sound Life labeled events CSV")
+    a.add_argument("--allen-dir", default="data/allen")
+    a.add_argument(
+        "--flow-fractions", type=Path, help="Override the flow fractions CSV path"
+    )
+    a.add_argument(
+        "--flow-events", type=Path, help="Override the labeled flow events CSV path"
+    )
+    a.add_argument(
+        "--out-dir",
+        default="data/allen_processed",
+        help="prepare_allen output; flow.h5ad is written here",
+    )
+    a.add_argument("--max-cells", type=int, default=10000, help="per sample")
+    a.add_argument(
+        "--keep-gating",
+        action="store_true",
+        help="keep the Viability and Lin channels as markers",
+    )
+    a.add_argument("--seed", type=int, default=0)
+    a.set_defaults(run=allen)
 
-f = sub.add_parser("fcs", help="FCS files listed in a manifest")
-f.add_argument("manifest")
-f.add_argument("--out", default="data/processed/flow.h5ad")
-f.add_argument(
-    "--markers",
-    nargs="+",
-    default=None,
-    help="channel names to keep; default all fluorescence",
-)
-f.add_argument(
-    "--cofactor", type=float, default=150.0
-)  # ~150 for spectral flow, 5 for CyTOF
-f.add_argument("--max-cells", type=int, default=10000, help="per sample")
-f.add_argument("--seed", type=int, default=0)
-f.set_defaults(run=fcs)
+    f = sub.add_parser("fcs", help="FCS files listed in a manifest")
+    f.add_argument("manifest")
+    f.add_argument("--out", default="data/processed/flow.h5ad")
+    f.add_argument(
+        "--markers",
+        nargs="+",
+        default=None,
+        help="channel names to keep; default all fluorescence",
+    )
+    f.add_argument(
+        "--cofactor", type=float, default=150.0
+    )  # ~150 for spectral flow, 5 for CyTOF
+    f.add_argument("--max-cells", type=int, default=10000, help="per sample")
+    f.add_argument("--seed", type=int, default=0)
+    f.set_defaults(run=fcs)
 
-args = p.parse_args()
-args.run(args)
+    args = p.parse_args()
+    args.run(args)
+
+
+if __name__ == "__main__":
+    main()

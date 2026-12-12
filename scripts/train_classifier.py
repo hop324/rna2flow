@@ -8,7 +8,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from rna2flow.data import PairedData, age_to_class, load_config, load_split
+from rna2flow.cli import add_path_arguments, load_cli_config
+from rna2flow.data import PairedData, age_to_class, load_split
 from rna2flow.models import FlowClassifier
 
 
@@ -16,10 +17,11 @@ def main():
     """Train an age classifier on real flow samples and save its best checkpoint."""
     p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/default.yaml")
+    add_path_arguments(p)
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = p.parse_args()
 
-    cfg = load_config(args.config)
+    cfg = load_cli_config(args)
     ccfg = cfg["classifier"]
     torch.manual_seed(cfg["seed"])
     rng = np.random.default_rng(cfg["seed"])

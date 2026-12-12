@@ -71,11 +71,19 @@ under-generate them. That is the rare-population failure mode from the proposal.
 
 ## Multiple Allen trials
 
-With the raw Allen files in `data/allen`, run, for example:
+From the project directory, pass the raw data, processed-data and output paths:
 
 ```bash
-python scripts/run_trials.py --config configs/allen.yaml --trials 5 --allen-dir data/allen
+./scripts/run_trials.sh --trials 5 --allen-dir /path/to/allen \
+  --data-dir /path/to/processed --out-dir /path/to/results
 ```
+
+The shell script forwards all options to `run_trials.py`; set `PYTHON` to select
+the Python interpreter. Use `--config` for another configuration and `--split-path`
+to choose the shared split JSON location. The individual raw input paths can
+instead be supplied with `--rna-file`, `--flow-fractions`, and `--flow-events`.
+Relative paths are resolved from the invoking directory.
+To run from elsewhere, invoke the shell script by its path.
 
 Each trial randomly splits donors into train, validation, and test sets, selects
 10,000 HVGs by default using only that trial's training donors, trains both models, and evaluates
@@ -83,13 +91,17 @@ the test set. The config seed plus the trial number makes the runs reproducible;
 random splits can coincide. Use `--n-hvg` to change the gene count and `--help`
 for split fractions, cell limits, and device options.
 
-All splits are stored together in `data/allen_processed/trials/split.json`, keyed
+By default, splits are stored together in `<data-dir>/trials/split.json`, keyed
 by `"0"` through `"4"` in this example. Processed data and results are isolated
-under `data/allen_processed/trials/<trial>/` and `runs/allen/trials/<trial>/`.
+under `<data-dir>/trials/<trial>/` and `<out-dir>/trials/<trial>/`.
 Each results directory contains a `config.yaml` that can be used to rerun
 evaluation or label transfer for that trial. Existing trial outputs are not
-overwritten; choose new `data_dir` and `out_dir` values in the config to start
-another run.
+overwritten; choose new paths to start another run.
+
+The generator, classifier, evaluation, and label-transfer scripts also accept
+`--data-dir`, `--split-path`, and `--out-dir` to override paths in `--config`.
+The Allen preparation scripts accept the raw-file overrides above in addition
+to `--allen-dir` and `--out-dir`.
 
 ## Data format
 
