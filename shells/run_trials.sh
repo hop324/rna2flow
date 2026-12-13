@@ -4,9 +4,9 @@ set -euo pipefail
 # Edit these values, or leave them empty to use command-line/config defaults.
 TRIALS="10"
 RAW_DIR="/banach1/jonm/data/rna2flow/allen_data/raw/"
-DATA_DIR="/banach1/jonm/data/rna2flow/allen_data/processed/"
-OUT_DIR="/banach1/jonm/data/rna2flow/allen_data/output/"
-SPLIT_PATH="/banach1/jonm/data/rna2flow/allen_data/processed/split.json"
+DATA_DIR="/banach1/jonm/data/rna2flow/allen_data/fair_age_split/processed/"
+OUT_DIR="/banach1/jonm/data/rna2flow/allen_data/fair_age_split/output/"
+SPLIT_PATH="/banach1/jonm/data/rna2flow/allen_data/fair_age_split/processed/split.json"
 RNA_FILE=""
 FLOW_FRACTIONS="/banach1/jonm/data/rna2flow/allen_data/sound-life_bcell_population_fractions.csv"
 FLOW_EVENTS="/banach1/jonm/data/rna2flow/allen_data/raw/sound-life_bcell_labeled-events_2026-02-20.csv"
