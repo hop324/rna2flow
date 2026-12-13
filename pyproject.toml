@@ -20,7 +20,7 @@ dependencies = [
 [project.optional-dependencies]
 prep = ["scanpy", "flowio", "phate"]
 dev = ["pytest"]
-topology = ["gudhi", "matplotlib"]
+topology = ["gudhi", "matplotlib", "POT"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

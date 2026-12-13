@@ -7,7 +7,7 @@ RUN python -m pip install --no-cache-dir \
 
 COPY pyproject.toml README.md ./
 COPY src/ src/
-RUN python -m pip install --no-cache-dir -e ".[dev,prep]" \
+RUN python -m pip install --no-cache-dir -e ".[dev,prep,topology]" \
     && python -m pip check \
     && python -c "import torch; assert torch.version.cuda == '12.4', torch.version.cuda"
 

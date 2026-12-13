@@ -214,6 +214,20 @@ python scripts/run_topology.py --config configs/allen.yaml --all-trials \
   --data-dir /path/to/processed --out-dir /path/to/results --n-repeats 5 --max-dim 0
 ```
 
+For Docker, rebuild the image after adding the topology dependencies:
+
+```bash
+docker build -t rna2flow:local .
+./shells/run_topology.sh --n-repeats 5 --max-dim 0
+```
+
+The wrapper defaults to the paths configured at its top and accepts `--data-dir`,
+`--out-dir`, `--split-path`, `--config`, and the topology options. When changing
+the data root, also set `--split-path` to the corresponding split file. Pass
+`--device cpu` to run without exposing a GPU. It runs every trial in the split
+file. Existing topology directories or trial summaries cause it to stop rather
+than overwrite results, including partial outputs from an interrupted run.
+
 Without `--all-trials` it runs one model from `--config` (for example a trial's saved
 `config.yaml`). Per-model outputs go to `<out_dir>/topology/`: `topology_results.csv`, bar plots
 and real vs generated persistence diagrams. With `--all-trials` the trials root also gets

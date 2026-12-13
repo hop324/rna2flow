@@ -21,6 +21,7 @@ ENTRYPOINTS = [
     ("prepare_allen_flow.py", "allen"),
     ("prepare_flow.py", "manifest"),
     ("prepare_rna.py", "input"),
+    ("run_topology.py", "--all-trials"),
     ("run_trials.py", "--trials"),
     ("train_classifier.py", "--device"),
     ("train_generator.py", "--device"),
@@ -30,6 +31,9 @@ ENTRYPOINTS = [
 
 @pytest.mark.parametrize(("script", "_"), ENTRYPOINTS)
 def test_import_does_not_run_script(script, _, monkeypatch, tmp_path, capsys):
+    if script == "run_topology.py":
+        pytest.importorskip("gudhi")
+        pytest.importorskip("ot")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(sys, "argv", [script, "--unexpected-argument"])
     monkeypatch.setitem(sys.modules, "flowio", types.ModuleType("flowio"))
@@ -52,6 +56,9 @@ def test_all_scripts_have_entrypoint_coverage():
 
 @pytest.mark.parametrize(("script", "argument"), ENTRYPOINTS)
 def test_cli_help(script, argument, monkeypatch, capsys):
+    if script == "run_topology.py":
+        pytest.importorskip("gudhi")
+        pytest.importorskip("ot")
     monkeypatch.setattr(sys, "argv", [script, "--help"])
     monkeypatch.setitem(sys.modules, "flowio", types.ModuleType("flowio"))
     monkeypatch.setitem(sys.modules, "scanpy", types.ModuleType("scanpy"))
@@ -208,8 +215,15 @@ def test_shell_starts_docker_with_overridden_paths(monkeypatch, tmp_path):
 
 
 @pytest.mark.parametrize("device", ["cpu", "cuda:0"])
-def test_transfer_shell_runs_all_trials_with_overridden_paths(
-    monkeypatch, tmp_path, device
+@pytest.mark.parametrize(
+    ("script", "extra"),
+    [
+        ("transfer_flow_labels", ["--draws", "3"]),
+        ("run_topology", ["--n-repeats", "3"]),
+    ],
+)
+def test_analysis_shell_runs_all_trials_with_overridden_paths(
+    monkeypatch, tmp_path, device, script, extra
 ):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -227,7 +241,7 @@ def test_transfer_shell_runs_all_trials_with_overridden_paths(
     split.write_text("{}")
     config = tmp_path / "config.yaml"
     config.write_text("{}")
-    shell = SCRIPTS.parent / "shells" / "transfer_flow_labels.sh"
+    shell = SCRIPTS.parent / "shells" / f"{script}.sh"
     result = subprocess.run(
         [
             str(shell),
@@ -241,8 +255,7 @@ def test_transfer_shell_runs_all_trials_with_overridden_paths(
             config.name,
             "--device",
             device,
-            "--draws",
-            "3",
+            *extra,
         ],
         cwd=tmp_path,
         check=True,
@@ -259,17 +272,18 @@ def test_transfer_shell_runs_all_trials_with_overridden_paths(
         assert "--gpus" not in args
     else:
         assert args[args.index("--gpus") + 1] == '"device=6"'
-    assert "/app/scripts/transfer_flow_labels.py" in args
+    assert f"/app/scripts/{script}.py" in args
     assert "--all-trials" in args
     assert args[args.index("--device") + 1] == device
     assert args[args.index("--data-dir") + 1] == str(data)
     assert args[args.index("--out-dir") + 1] == str(out)
     assert args[args.index("--split-path") + 1] == "/tmp/rna2flow-split.json"
-    assert args[-2:] == ["--draws", "3"]
+    assert args[-2:] == extra
 
 
-def test_transfer_shell_rejects_missing_input_paths(tmp_path):
-    shell = SCRIPTS.parent / "shells" / "transfer_flow_labels.sh"
+@pytest.mark.parametrize("script", ["transfer_flow_labels", "run_topology"])
+def test_analysis_shell_rejects_missing_input_paths(tmp_path, script):
+    shell = SCRIPTS.parent / "shells" / f"{script}.sh"
     result = subprocess.run(
         [
             str(shell),

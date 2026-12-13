@@ -196,6 +196,9 @@ def trial_configs(args, cfg):
         or {"train", "val", "test"} <= splits.keys()
     ):
         raise ValueError(f"Expected a nonempty multi-trial split file: {split_path}")
+    for path in out_root.glob("topology_*"):
+        if path.is_file():
+            raise FileExistsError(f"Topology summary already exists: {path}")
     configs = []
     for trial in sorted(splits, key=int):
         trial_out = out_root / trial
@@ -215,8 +218,8 @@ def trial_configs(args, cfg):
         ):
             if not path.is_file():
                 raise FileNotFoundError(f"Trial {trial} input not found: {path}")
-        if (trial_out / "topology" / "topology_results.csv").exists():
-            raise FileExistsError(f"Topology results already exist for trial {trial}")
+        if (trial_out / "topology").exists():
+            raise FileExistsError(f"Topology output already exists for trial {trial}")
         configs.append((trial, trial_cfg))
     return out_root, configs
 
