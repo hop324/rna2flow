@@ -65,6 +65,73 @@ def test_load_split_requires_the_right_trial_format(tmp_path):
         load_split(path, 2)
 
 
+def test_stratified_donor_splits_balance_age_classes(tmp_path):
+    samples = pd.DataFrame(
+        [
+            {"sample_id": f"{donor}-{visit}", "donor_id": donor, "age": age + visit}
+            for donor, age in enumerate(
+                [25, 30, 32, 34, 36, 38, 50, 52, 54, 56, 58, 60]
+            )
+            for visit in range(3)
+        ]
+    )
+    samples_path = tmp_path / "samples.csv"
+    samples.to_csv(samples_path, index=False)
+    test_pairs = set()
+    for seed in range(10):
+        split = make_donor_split(
+            samples_path,
+            tmp_path / "split.json",
+            val_frac=0.17,
+            test_frac=0.17,
+            seed=seed,
+            age_bins=[45],
+        )
+        donors = {}
+        for name, ids in split.items():
+            subset = samples[samples.sample_id.isin(ids)]
+            donor_ages = subset.groupby("donor_id").age.min()
+            donors[name] = set(donor_ages.index)
+            expected = 4 if name == "train" else 1
+            assert (donor_ages < 45).sum() == expected
+            assert (donor_ages >= 45).sum() == expected
+            assert len(ids) == expected * 2 * 3
+        assert not donors["train"] & donors["val"]
+        assert not donors["train"] & donors["test"]
+        assert not donors["val"] & donors["test"]
+        test_pairs.add(frozenset(donors["test"]))
+        if seed == 0:
+            assert split == make_donor_split(
+                samples_path,
+                tmp_path / "repeat.json",
+                val_frac=0.17,
+                test_frac=0.17,
+                seed=seed,
+                age_bins=[45],
+            )
+    assert len(test_pairs) > 1
+
+
+def test_stratified_split_rejects_crossing_and_small_classes(tmp_path):
+    samples_path = tmp_path / "samples.csv"
+    samples = pd.DataFrame(
+        [
+            {"sample_id": f"{i}-{j}", "donor_id": i, "age": age}
+            for i, ages in enumerate(
+                [[44, 45], [30, 31], [32, 33], [50, 51], [52, 53], [54, 55]]
+            )
+            for j, age in enumerate(ages)
+        ]
+    )
+    samples.to_csv(samples_path, index=False)
+    with pytest.raises(ValueError, match="age class"):
+        make_donor_split(samples_path, tmp_path / "split.json", age_bins=[45])
+    samples = samples[samples.donor_id != 0]
+    samples.to_csv(samples_path, index=False)
+    with pytest.raises(ValueError, match="at least 3"):
+        make_donor_split(samples_path, tmp_path / "split.json", age_bins=[45])
+
+
 def test_allen_trials_end_to_end(tmp_path):
     allen = tmp_path / "raw data"
     allen.mkdir()
@@ -195,6 +262,12 @@ def test_allen_trials_end_to_end(tmp_path):
             donor_groups.append(
                 set(processed.obs.loc[processed.obs["split"] == name, "donor_id"])
             )
+            sample_meta = pd.read_csv(data_dir / "samples.csv").set_index("sample_id")
+            age_classes = sample_meta.loc[ids].groupby("donor_id").age.first().ge(50)
+            if name in ("val", "test"):
+                assert age_classes.value_counts().to_dict() == {False: 1, True: 1}
+            else:
+                assert age_classes.value_counts().to_dict() == {False: 3, True: 5}
         assert len(set.union(*donor_groups)) == sum(map(len, donor_groups)) == 12
         assert (data_dir / "hvg_genes.json").is_file()
         assert not (data_dir / "split.json").exists()

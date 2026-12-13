@@ -1,4 +1,4 @@
-"""Prepare, train and evaluate independent donor splits of the Allen dataset."""
+"""Prepare, train and evaluate age-stratified donor splits of the Allen dataset."""
 
 import argparse
 import json
@@ -69,6 +69,8 @@ def main():
     for path in [split_path, *data_dirs, *output_dirs]:
         if path.exists():
             raise FileExistsError(f"Trial output already exists: {path}")
+    if not cfg.get("age_bins"):
+        p.error("the configuration must specify at least one age bin edge")
 
     scripts = Path(__file__).resolve().parent
     flow_inputs = []
@@ -100,6 +102,8 @@ def main():
                 str(args.val_frac),
                 "--test-frac",
                 str(args.test_frac),
+                "--age-bins",
+                *(str(edge) for edge in cfg["age_bins"]),
                 "--seed",
                 str(seed),
                 *rna_input,

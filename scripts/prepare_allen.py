@@ -48,6 +48,12 @@ def main():
     p.add_argument("--pop-col", default="AIFI_L3")
     p.add_argument("--val-frac", type=float, default=0.17)
     p.add_argument("--test-frac", type=float, default=0.17)
+    p.add_argument(
+        "--age-bins",
+        type=float,
+        nargs="+",
+        help="Age-class edges for donor-stratified train/validation/test splits",
+    )
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args()
 
@@ -138,6 +144,7 @@ def main():
         val_frac=args.val_frac,
         test_frac=args.test_frac,
         seed=args.seed,
+        age_bins=args.age_bins,
     )
     print(
         "[split]",

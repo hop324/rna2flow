@@ -100,17 +100,67 @@ class PairedData:
         return float(self.samples.loc[sid, "age"])
 
 
-def make_donor_split(samples_csv, out_path, val_frac=0.15, test_frac=0.15, seed=0):
+def make_donor_split(
+    samples_csv, out_path, val_frac=0.15, test_frac=0.15, seed=0, age_bins=None
+):
+    """Split donors randomly, optionally stratifying by sample age class."""
     # split by donor so no donor's timepoints leak across splits
     df = pd.read_csv(samples_csv)
-    donors = df.donor_id.unique()
     rng = np.random.default_rng(seed)
-    rng.shuffle(donors)
-    n_test = int(len(donors) * test_frac)
-    n_val = int(len(donors) * val_frac)
-    test_donors = set(donors[:n_test])
-    val_donors = set(donors[n_test : n_test + n_val])
-    train_donors = set(donors[n_test + n_val :])
+    if age_bins is None:
+        donors = df.donor_id.unique()
+        rng.shuffle(donors)
+        n_test = int(len(donors) * test_frac)
+        n_val = int(len(donors) * val_frac)
+        test_donors = set(donors[:n_test])
+        val_donors = set(donors[n_test : n_test + n_val])
+        train_donors = set(donors[n_test + n_val :])
+    else:
+        bins = np.asarray(age_bins, dtype=float)
+        if (
+            bins.ndim != 1
+            or not len(bins)
+            or not np.isfinite(bins).all()
+            or (np.diff(bins) <= 0).any()
+        ):
+            raise ValueError("Age bins must be finite, strictly increasing edges.")
+        if not (0 < val_frac < 1 and 0 < test_frac < 1 and val_frac + test_frac < 1):
+            raise ValueError(
+                "Validation and test fractions must be positive and sum to less than 1."
+            )
+        if df[["sample_id", "donor_id", "age"]].isna().any().any():
+            raise ValueError("Sample IDs, donor IDs, and ages must not be missing.")
+        if df.sample_id.duplicated().any():
+            raise ValueError("Sample IDs must be unique.")
+        ages = pd.to_numeric(df.age, errors="raise").to_numpy()
+        if not np.isfinite(ages).all():
+            raise ValueError("Ages must be finite.")
+        donor_classes = (
+            df.assign(age_class=np.digitize(ages, bins))
+            .groupby("donor_id", sort=True)
+            .age_class
+        )
+        if (donor_classes.nunique() != 1).any():
+            raise ValueError("A donor has samples in more than one age class.")
+        donor_classes = donor_classes.first()
+        test_donors, val_donors, train_donors = set(), set(), set()
+        for age_class in range(len(bins) + 1):
+            donors = donor_classes.index[donor_classes == age_class].to_numpy()
+            if len(donors) < 3:
+                raise ValueError(
+                    f"Age class {age_class} requires at least 3 donors to split "
+                    "across training, validation, and test."
+                )
+            n_test = max(1, int(len(donors) * test_frac))
+            n_val = max(1, int(len(donors) * val_frac))
+            if n_test + n_val >= len(donors):
+                raise ValueError(
+                    f"Age class {age_class} has no training donors with these fractions."
+                )
+            rng.shuffle(donors)
+            test_donors.update(donors[:n_test])
+            val_donors.update(donors[n_test : n_test + n_val])
+            train_donors.update(donors[n_test + n_val :])
     out = {
         "test": df[df["donor_id"].isin(test_donors)]["sample_id"].tolist(),
         "val": df[df["donor_id"].isin(val_donors)]["sample_id"].tolist(),

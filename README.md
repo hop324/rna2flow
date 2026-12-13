@@ -94,11 +94,18 @@ the edited settings. `TRIALS` must be set in the script or passed explicitly.
 Relative paths are resolved from the invoking directory.
 To run from elsewhere, invoke the shell script by its path.
 
-Each trial randomly splits donors into train, validation, and test sets, selects
+Each trial randomly splits donors within the configured `age_bins` classes into
+train, validation, and test sets, selects
 10,000 HVGs by default using only that trial's training donors, trains both models, and evaluates
 the test set. The config seed plus the trial number makes the runs reproducible;
-random splits can coincide. Use `--n-hvg` to change the gene count and `--help`
-for split fractions, cell limits, and device options.
+random splits can coincide and results across trials are not independent. Both
+models use the same donor split. Each age class must contain at least three
+donors, and all samples from a donor must fall in the same class; otherwise the
+workflow fails rather than silently mixing classes. Within each class, validation
+and test each receive at least one donor, with remaining donors in training.
+Use `--n-hvg` to change the gene count and `--help` for split fractions, cell
+limits, and device options. Standalone `prepare_allen.py` retains its unstratified
+default; pass `--age-bins 45` to request age-stratified splits.
 
 By default, splits are stored together in `<data-dir>/trials/split.json`, keyed
 by `"0"` through `"4"` in this example. Processed data and results are isolated
