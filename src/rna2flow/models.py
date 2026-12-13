@@ -43,6 +43,34 @@ class RNA2Flow(nn.Module):
         return self.decoder(torch.cat([z, noise], dim=1))
 
 
+class PCALinearFlow(nn.Module):
+    """Deterministic affine cell generator with a frozen training-only PCA.
+
+    Only ``linear`` is trained. PCA projection and PC standardization are fixed
+    buffers, so the complete map from log-normalized RNA to flow is affine.
+    """
+
+    def __init__(self, n_genes, n_components, n_markers):
+        super().__init__()
+        self.register_buffer("rna_center", torch.zeros(n_genes))
+        self.register_buffer("components", torch.zeros(n_components, n_genes))
+        self.register_buffer("pc_center", torch.zeros(n_components))
+        self.register_buffer("pc_scale", torch.ones(n_components))
+        self.linear = nn.Linear(n_components, n_markers)
+
+    def set_projection(self, pca, scaler):
+        n = self.components.shape[0]
+        with torch.no_grad():
+            self.rna_center.copy_(torch.as_tensor(pca.mean_))
+            self.components.copy_(torch.as_tensor(pca.components_[:n]))
+            self.pc_center.copy_(torch.as_tensor(scaler.mean_[:n]))
+            self.pc_scale.copy_(torch.as_tensor(scaler.scale_[:n]))
+
+    def forward(self, x):
+        scores = (x - self.rna_center) @ self.components.T
+        return self.linear((scores - self.pc_center) / self.pc_scale)
+
+
 class FlowClassifier(nn.Module):
     """Sample-level classifier: per-cell MLP, mean-pool over cells, MLP head.
     Pooling lets it pick up on composition, which is where most of the age signal is."""

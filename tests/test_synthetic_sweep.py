@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 
 from rna2flow.synthetic import POPS
-from rna2flow.synthetic_sweep import make_flow, make_rna, make_world, write_case
+from rna2flow.synthetic_sweep import make_flow, make_rna, make_world, write_case, sample_rna_counts
 
 
 def small_world(seed=23):
@@ -46,6 +46,33 @@ def test_depletion_is_nested_and_leaves_flow_unchanged():
     np.testing.assert_array_equal(make_rna(world, 1).X, normal.X)
     np.testing.assert_allclose(np.expm1(normal.X).sum(1), 1e4, rtol=2e-6)
     assert set(normal.obs.population) <= set(POPS)
+
+
+def test_count_dispersion_increases_variance_at_fixed_mean():
+    rates = np.full(150000, 5.0)
+    poisson = sample_rna_counts(rates, np.random.default_rng(1), np.random.default_rng(2), 0)
+    noisy = sample_rna_counts(rates, np.random.default_rng(1), np.random.default_rng(2), 0.5)
+    np.testing.assert_allclose([poisson.mean(), noisy.mean()], 5, rtol=0.015)
+    np.testing.assert_allclose([poisson.var(), noisy.var()], [5, 17.5], rtol=0.03)
+    np.testing.assert_array_equal(poisson, np.random.default_rng(1).poisson(rates))
+
+
+def test_rna_noise_preserves_population_assignments_and_fixed_flow():
+    world = small_world()
+    flow = make_flow(world, 0)
+    baseline = make_rna(world)
+    noisy = make_rna(world, rna_dispersion=1)
+    pd.testing.assert_frame_equal(baseline.obs, noisy.obs)
+    assert not np.array_equal(baseline.X, noisy.X)
+    np.testing.assert_array_equal(make_flow(world, 0).X, flow.X)
+    np.testing.assert_array_equal(make_rna(world, rna_dispersion=0).X, baseline.X)
+    np.testing.assert_array_equal(make_rna(world, rna_dispersion=1).X, noisy.X)
+    a, b = baseline.uns["count_generation"], noisy.uns["count_generation"]
+    assert a["expected_mean_raw_count"] == b["expected_mean_raw_count"]
+    assert b["raw_count_noise_mse"] > a["raw_count_noise_mse"]
+    assert b["zero_fraction"] > a["zero_fraction"]
+    with pytest.raises(ValueError, match="rna_dispersion"):
+        make_rna(world, rna_dispersion=-1)
 
 
 def test_written_means_pair_samples_and_split_by_donor(tmp_path):

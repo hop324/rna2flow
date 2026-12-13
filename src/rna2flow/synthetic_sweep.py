@@ -116,20 +116,41 @@ def make_world(
     }
 
 
-def make_rna(world, retention=1.0):
+def sample_rna_counts(rates, count_rng, dispersion_rng, rna_dispersion=0.0):
+    """Gamma–Poisson noise: E[counts]=rates, Var[counts]=rates+phi*rates**2.
+
+    phi=0 follows the original Poisson branch exactly. The independent Gamma
+    stream does not change population assignments or latent cell states.
+    """
+    if not np.isfinite(rna_dispersion) or rna_dispersion < 0:
+        raise ValueError("rna_dispersion must be finite and nonnegative.")
+    noisy_rates = rates
+    if rna_dispersion > 0:
+        noisy_rates = dispersion_rng.gamma(shape=1 / rna_dispersion,
+                                            scale=rates * rna_dispersion)
+    return count_rng.poisson(noisy_rates).astype(np.float32)
+
+
+def make_rna(world, retention=1.0, rna_dispersion=0.0):
     """Independently sample RNA cells using the original population-weight rule.
 
     Plasmablast weight is multiplied by retention and frequencies renormalized.
     Common uniforms make plasmablast counts nested across depletion levels.
     Counts/latent residuals use separate streams from composition and flow.
+    RNA dispersion increases count variance at fixed expected expression/depth.
     """
     if not 0 <= retention <= 1:
         raise ValueError("retention must lie in [0, 1].")
+    if not np.isfinite(rna_dispersion) or rna_dispersion < 0:
+        raise ValueError("rna_dispersion must be finite and nonnegative.")
     seed, n, p = world["seed"], world["n_cells"], world["n_genes"]
     # The target population is last, so inverse-CDF draws give nested rare cells.
     assert POPS[-1] == "plasmablast"
     label_rng, latent_rng, count_rng = (_rng(seed, stream) for stream in (10, 11, 12))
+    dispersion_rng = _rng(seed, 13)
     arrays, observations = [], []
+    squared_error = expected_variance = observed_total = expected_total = 0.0
+    zero_counts = zero_cells = total_entries = 0
     for i, row in world["samples"].iterrows():
         freq = world["frequencies"][i].copy()
         freq[-1] *= retention
@@ -143,10 +164,20 @@ def make_rna(world, retention=1.0):
             + latent_rng.normal(0, 0.5, (n, world["latent_dim"]))
         )
         rates = np.exp(np.clip(z @ world["gene_load"], -4, 4))
-        counts = count_rng.poisson(rates).astype(np.float32)
+        counts = sample_rna_counts(rates, count_rng, dispersion_rng, rna_dispersion)
+        squared_error += float(np.square(counts - rates).sum())
+        expected_variance += float((rates + rna_dispersion * rates ** 2).sum())
+        observed_total += float(counts.sum(dtype=np.float64))
+        expected_total += float(rates.sum())
+        zero_counts += int(np.count_nonzero(counts == 0))
+        total_entries += counts.size
         totals = counts.sum(1, keepdims=True)
+        zero_cells += int(np.count_nonzero(totals == 0))
         values = np.divide(
-            counts * 1e4, totals, out=np.zeros_like(counts), where=totals > 0
+            counts * 1e4,
+            totals,
+            out=np.zeros_like(counts),
+            where=totals > 0,
         )
         arrays.append(np.log1p(values))
         observations.append(
@@ -163,6 +194,15 @@ def make_rna(world, retention=1.0):
     rna = ad.AnnData(np.vstack(arrays).astype(np.float32), obs=obs)
     rna.var_names = [f"gene{i}" for i in range(p)]
     rna.uns["log1p"] = {"base": None}
+    rna.uns["count_generation"] = {
+        "distribution": "poisson" if rna_dispersion == 0 else "gamma_poisson",
+        "rna_dispersion": float(rna_dispersion),
+        "raw_count_noise_mse": squared_error / total_entries,
+        "expected_count_noise_mse": expected_variance / total_entries,
+        "mean_raw_count": observed_total / total_entries,
+        "expected_mean_raw_count": expected_total / total_entries,
+        "zero_fraction": zero_counts / total_entries, "zero_count_cells": zero_cells,
+    }
     return rna
 
 
@@ -202,6 +242,7 @@ def _sample_means(adata, sample_ids, n_cells):
     return np.asarray(adata.X).reshape(len(sample_ids), n_cells, adata.n_vars).mean(1)
 
 
+<<<<<<< HEAD
 def write_case(
     out_dir,
     world,
@@ -214,6 +255,10 @@ def write_case(
     val_frac=0.15,
     test_frac=0.15,
 ):
+=======
+def write_case(out_dir, world, rna, flow, *, sigma, retention, sweeps,
+               val_frac=0.15, test_frac=0.15, rna_dispersion=0.0):
+>>>>>>> 15a48bd (Update synthetic benchmark and visualizations)
     """Write a case compatible with PairedData plus sample-mean regression inputs."""
     out = Path(out_dir)
     if out.exists():
@@ -268,10 +313,18 @@ def write_case(
     counts.to_csv(out / "population_counts.csv", index=False)
 
     manifest = {
+<<<<<<< HEAD
         "seed": world["seed"],
         "sweeps": list(sweeps),
         "flow_noise_sigma": float(sigma),
         "plasmablast_rna_weight": float(retention),
+=======
+        "seed": world["seed"], "sweeps": list(sweeps),
+        "flow_noise_sigma": float(sigma), "plasmablast_rna_weight": float(retention),
+        "rna_dispersion": float(rna_dispersion),
+        "rna_noise_definition": "Gamma-Poisson: mean=rate; variance=rate+rna_dispersion*rate**2",
+        "rna_count_diagnostics": dict(rna.uns.get("count_generation", {})),
+>>>>>>> 15a48bd (Update synthetic benchmark and visualizations)
         "pairing": "sample only; independent RNA and flow cells, no cell pairs",
         "n_donors": world["n_donors"],
         "timepoints": world["timepoints"],
@@ -290,7 +343,8 @@ def write_case(
         "dirichlet_concentration": 200,
         "calibration_cells": world["calibration_cells"],
         "flow_signal_scale": world["signal_scale"].tolist(),
-        "noise_definition": "sigma * calibration marker SD * independent N(0,1), after arcsinh",
+        "noise_definition": ("RNA: Gamma-Poisson, variance=rate+rna_dispersion*rate**2; "
+                             "flow: sigma * calibration marker SD * N(0,1), after arcsinh"),
         "depletion_definition": "multiply RNA plasmablast probability by weight, then renormalize",
         "split_sample_counts": {name: len(ids) for name, ids in split.items()},
     }

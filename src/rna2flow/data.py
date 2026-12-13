@@ -26,10 +26,11 @@ def _dense(X):
 class PairedData:
     """RNA and flow cells grouped by sample. Cells are not matched across modalities."""
 
-    def __init__(self, data_dir, pop_key="population", device="cpu"):
+    def __init__(self, data_dir, pop_key="population", device="cpu", reader=None):
         data_dir = Path(data_dir)
-        self.rna = ad.read_h5ad(data_dir / "rna.h5ad")
-        self.flow = ad.read_h5ad(data_dir / "flow.h5ad")
+        reader = ad.read_h5ad if reader is None else reader
+        self.rna = reader(data_dir / "rna.h5ad")
+        self.flow = reader(data_dir / "flow.h5ad")
         self.samples = pd.read_csv(data_dir / "samples.csv").set_index("sample_id")
         self.pop_key = pop_key
         self.device = device
