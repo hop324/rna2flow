@@ -201,6 +201,26 @@ uses the selected samples' labeled flow data, including test labels when
 The transport calculation uses a full RNA-by-flow cost matrix for each sample
 and draw, so large samples may require substantial memory and computation.
 
+## Topology comparison
+
+`scripts/run_topology.py` compares persistent homology (DTM-weighted Rips) of real and generated
+flow for each test sample, next to two references computed the same way: `floor` (two halves of
+the same real sample) and `other_donor` (another donor's real flow). Each comparison is run raw and
+after rescaling each cloud to unit spread (`scale_free`).
+
+```bash
+pip install -e ".[topology]"
+python scripts/run_topology.py --config configs/allen.yaml --all-trials \
+  --data-dir /path/to/processed --out-dir /path/to/results --n-repeats 5 --max-dim 0
+```
+
+Without `--all-trials` it runs one model from `--config` (for example a trial's saved
+`config.yaml`). Per-model outputs go to `<out_dir>/topology/`: `topology_results.csv`, bar plots
+and real vs generated persistence diagrams. With `--all-trials` the trials root also gets
+`topology_all_trials.csv`, `topology_by_trial.csv`, `topology_H0_top_per_sample.csv` and
+per-trial bar plots. The main metric is `H0_top`: generated within floor ± SD is as good as
+resampling the real assay. Keep `--dtm-mass` below the smallest population fraction.
+
 ## Knobs worth tuning
 
 - `ot.rho`: marginal relaxation. Too small and the model discards hard-to-match cells.
