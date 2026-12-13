@@ -1,6 +1,7 @@
 """Transfer real flow cell labels to RNA cells with the trained generator and UOT."""
 
 import argparse
+import json
 from pathlib import Path
 
 import anndata as ad
@@ -9,7 +10,7 @@ import pandas as pd
 import torch
 
 from rna2flow.cli import add_path_arguments, load_cli_config
-from rna2flow.data import load_split
+from rna2flow.data import load_config, load_split
 from rna2flow.label_transfer import transport_class_mass
 from rna2flow.models import RNA2Flow
 
@@ -30,6 +31,15 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--config", default="configs/default.yaml")
     add_path_arguments(p)
+    p.add_argument(
+        "--all-trials",
+        action="store_true",
+        help="Process every trial in the shared split file using trial data and checkpoints",
+    )
+    p.add_argument(
+        "--label-key",
+        help="Flow label column (default: each model's configured pop_key)",
+    )
     p.add_argument("--split", choices=["train", "val", "test", "all"], default="all")
     p.add_argument(
         "--sample-id",
@@ -53,6 +63,69 @@ def main():
         p.error("--draws and --batch-size must be positive")
 
     cfg = load_cli_config(args)
+    if args.all_trials:
+        if args.output is not None:
+            p.error("--output cannot be used with --all-trials")
+        if args.split != "all" or args.sample_id:
+            p.error(
+                "--all-trials processes all samples; --split and --sample-id cannot restrict it"
+            )
+        if cfg.get("trial") is not None:
+            p.error(
+                "--all-trials requires a base config, not an individual trial config"
+            )
+        data_root = Path(cfg["data_dir"]) / "trials"
+        out_root = Path(cfg["out_dir"]) / "trials"
+        split_path = (
+            Path(args.split_path) if args.split_path else data_root / "split.json"
+        )
+        with split_path.open(encoding="utf-8") as f:
+            splits = json.load(f)
+        if (
+            not isinstance(splits, dict)
+            or not splits
+            or {"train", "val", "test"} <= splits.keys()
+        ):
+            raise ValueError(
+                f"Expected a nonempty multi-trial split file: {split_path}"
+            )
+        if any(not key.isdecimal() or str(int(key)) != key for key in splits):
+            raise ValueError("Trial split keys must be nonnegative integer IDs")
+
+        trial_configs = []
+        for trial in sorted(splits, key=int):
+            trial_out = out_root / trial
+            trial_cfg = load_config(trial_out / "config.yaml")
+            if str(trial_cfg.get("trial")) != trial:
+                raise ValueError(
+                    f"Trial identity mismatch in {trial_out / 'config.yaml'}"
+                )
+            trial_cfg.update(
+                data_dir=str(data_root / trial),
+                out_dir=str(trial_out),
+                split_path=str(split_path),
+            )
+            for path in (
+                data_root / trial / "rna.h5ad",
+                data_root / trial / "flow.h5ad",
+                trial_out / "generator.pt",
+                trial_out / "flow_stats.pt",
+            ):
+                if not path.is_file():
+                    raise FileNotFoundError(f"Trial {trial} input not found: {path}")
+            output = trial_out / "rna_flow_class_weights_all.csv"
+            if output.exists():
+                raise FileExistsError(f"Output already exists: {output}")
+            trial_configs.append((trial, trial_cfg))
+        for trial, trial_cfg in trial_configs:
+            print(f"Transferring labels for trial {trial}", flush=True)
+            transfer(args, trial_cfg, args.label_key or trial_cfg["pop_key"])
+    else:
+        transfer(args, cfg, args.label_key or cfg["pop_key"])
+
+
+def transfer(args, cfg, pop_key):
+    """Run label transfer for a single trained model and its paired samples."""
     split = load_split(cfg["split_path"], cfg.get("trial"))
     ids = (
         list(dict.fromkeys(s for values in split.values() for s in values))
@@ -96,11 +169,14 @@ def main():
             )
         if not rna.obs_names.is_unique:
             raise ValueError("RNA cell identifiers must be unique")
-        pop_key = cfg["pop_key"]
         if pop_key not in flow.obs:
             raise ValueError(f"Flow data lacks the cell-type label column {pop_key!r}")
         if "sample_id" not in rna.obs or "sample_id" not in flow.obs:
             raise ValueError("Both modalities must have a sample_id column")
+        if args.all_trials and (
+            rna.obs["sample_id"].isna().any() or flow.obs["sample_id"].isna().any()
+        ):
+            raise ValueError("RNA and flow cells must have sample_id values")
         if (
             "donor_id" not in rna.obs
             or rna.obs.loc[rna.obs["sample_id"].isin(ids), "donor_id"].isna().any()
@@ -108,6 +184,14 @@ def main():
             raise ValueError("Selected RNA cells must have donor_id values")
         rna_groups = rna.obs.groupby("sample_id", observed=True).indices
         flow_groups = flow.obs.groupby("sample_id", observed=True).indices
+        if args.all_trials:
+            unlisted_rna = set(rna_groups) - set(ids)
+            unlisted_flow = set(flow_groups) - set(ids)
+            if unlisted_rna or unlisted_flow:
+                raise ValueError(
+                    f"Samples absent from trial split: RNA={sorted(unlisted_rna)}, "
+                    f"flow={sorted(unlisted_flow)}"
+                )
         missing = [
             sid for sid in ids if sid not in rna_groups or sid not in flow_groups
         ]
@@ -205,7 +289,8 @@ def main():
                 print(f"Processed {sid}: {len(ri)} RNA cells, {len(fi)} flow cells")
 
         output.parent.mkdir(parents=True, exist_ok=True)
-        pd.concat(frames, ignore_index=True).to_csv(output, index=False)
+        with output.open("x", encoding="utf-8", newline="") as f:
+            pd.concat(frames, ignore_index=True).to_csv(f, index=False)
         print(f"Wrote {output}")
     finally:
         rna.file.close()

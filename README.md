@@ -151,10 +151,35 @@ each paired sample:
 python scripts/transfer_flow_labels.py --config configs/quick.yaml --split test --draws 10
 ```
 
+For all Allen trials and all their samples, use the base configuration and the
+same processed-data and output roots used for `run_trials.py`:
+
+```bash
+python scripts/transfer_flow_labels.py --config configs/allen.yaml --all-trials \
+  --data-dir /path/to/processed --out-dir /path/to/results --device cpu
+```
+
+Alternatively, run `./shells/transfer_flow_labels.sh` to use Docker with the
+paths and GPU configured at the top of the script. It defaults to all trials
+and samples, and accepts `--data-dir`, `--out-dir`, `--split-path`, `--config`,
+and the Python script's other options. For example, pass `--device cpu` to run
+without exposing a GPU. The processed-data and output directories and split file
+must already exist; the default split path matches `shells/run_trials.sh`.
+
+Trials are read from `<data-dir>/trials/split.json` (or `--split-path`). Each
+uses its own prepared RNA/flow data, saved model, flow statistics and settings;
+the output is `<out-dir>/trials/<trial>/rna_flow_class_weights_all.csv`. The
+multi-trial mode defaults to each trial's configured `pop_key` (the harmonized
+`population` labels for Allen). Use `--label-key flow_label_raw` to select the
+original flow labels instead. It fails on missing trial inputs, unlisted samples,
+or existing output files; it does not overwrite prior results. For a single
+trial, pass its saved `config.yaml`; its default is also the configured `pop_key`.
+All splits are included by default; `--split test` limits a single-trial run.
+
 The script uses the saved generator and flow standardization, with independent
 generator noise draws, and computes a separate unbalanced OT coupling to the
 sample's labeled real flow cells for each draw. It does not use a kNN gate.
-Flow labels must be present in the configured `pop_key` column. Features and
+Flow labels must be present in the selected label column. Features and
 their order must match the checkpoint. Use `--sample-id` (repeatable) to select
 samples, `--output` to set the output path, and `--device` to select CPU or GPU.
 The output is not overwritten if it already exists.

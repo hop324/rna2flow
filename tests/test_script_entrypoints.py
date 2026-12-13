@@ -205,3 +205,81 @@ def test_shell_starts_docker_with_overridden_paths(monkeypatch, tmp_path):
     assert args[args.index("--out-dir") + 1] == str(out)
     assert args[args.index("--split-path") + 1] == str(split)
     assert args[-2:] == ["--trials", "2"]
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda:0"])
+def test_transfer_shell_runs_all_trials_with_overridden_paths(
+    monkeypatch, tmp_path, device
+):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    docker = bin_dir / "docker"
+    docker.write_text(
+        "#!/usr/bin/env python3\nimport json, sys\nprint(json.dumps(sys.argv[1:]))\n"
+    )
+    docker.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    data = tmp_path / "processed data"
+    out = tmp_path / "output data"
+    data.mkdir()
+    out.mkdir()
+    split = tmp_path / "split file.json"
+    split.write_text("{}")
+    config = tmp_path / "config.yaml"
+    config.write_text("{}")
+    shell = SCRIPTS.parent / "shells" / "transfer_flow_labels.sh"
+    result = subprocess.run(
+        [
+            str(shell),
+            "--data-dir",
+            data.name,
+            "--out-dir",
+            out.name,
+            "--split-path",
+            split.name,
+            "--config",
+            config.name,
+            "--device",
+            device,
+            "--draws",
+            "3",
+        ],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    args = json.loads(result.stdout)
+    volumes = [args[i + 1] for i, value in enumerate(args) if value == "--volume"]
+    assert f"{data}:{data}:ro" in volumes
+    assert f"{out}:{out}:rw" in volumes
+    assert f"{split}:/tmp/rna2flow-split.json:ro" in volumes
+    assert f"{config}:/tmp/rna2flow-config.yaml:ro" in volumes
+    if device == "cpu":
+        assert "--gpus" not in args
+    else:
+        assert args[args.index("--gpus") + 1] == '"device=6"'
+    assert "/app/scripts/transfer_flow_labels.py" in args
+    assert "--all-trials" in args
+    assert args[args.index("--device") + 1] == device
+    assert args[args.index("--data-dir") + 1] == str(data)
+    assert args[args.index("--out-dir") + 1] == str(out)
+    assert args[args.index("--split-path") + 1] == "/tmp/rna2flow-split.json"
+    assert args[-2:] == ["--draws", "3"]
+
+
+def test_transfer_shell_rejects_missing_input_paths(tmp_path):
+    shell = SCRIPTS.parent / "shells" / "transfer_flow_labels.sh"
+    result = subprocess.run(
+        [
+            str(shell),
+            "--data-dir",
+            str(tmp_path / "missing"),
+            "--out-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 2
+    assert "must exist" in result.stderr

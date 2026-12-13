@@ -1,5 +1,6 @@
 import json
 import runpy
+import shutil
 import sys
 from pathlib import Path
 
@@ -166,3 +167,137 @@ def test_cli_rejects_missing_flow_labels(transfer_data, monkeypatch):
     with pytest.raises(ValueError, match="missing cell-type labels"):
         runpy.run_path(str(script), run_name="__main__")
     assert not (out / "rna_flow_class_weights_test.csv").exists()
+
+
+@pytest.fixture
+def trial_data(transfer_data, tmp_path):
+    config, single_out = transfer_data
+    base = yaml.safe_load(config.read_text())
+    source_data = Path(base["data_dir"])
+    data_root = tmp_path / "processed"
+    out_root = tmp_path / "results"
+    split_file = data_root / "trials" / "split.json"
+    splits = {}
+    for trial in range(2):
+        trial_data = data_root / "trials" / str(trial)
+        trial_out = out_root / "trials" / str(trial)
+        shutil.copytree(source_data, trial_data)
+        shutil.copytree(single_out, trial_out)
+        flow = ad.read_h5ad(trial_data / "flow.h5ad")
+        flow.obs["flow_label_raw"] = [
+            f"raw-{trial}-T",
+            f"raw-{trial}-B",
+            f"raw-{trial}-B",
+        ]
+        if trial == 1:
+            flow.obs["trial_population"] = ["trial-T", "trial-B", "trial-B"]
+        flow.write_h5ad(trial_data / "flow.h5ad")
+        trial_cfg = {
+            **base,
+            "data_dir": "old-machine-data",
+            "out_dir": "old-machine-results",
+            "split_path": "old-machine-split",
+            "seed": 123 + trial,
+            "trial": trial,
+            "pop_key": "population" if trial == 0 else "trial_population",
+        }
+        (trial_out / "config.yaml").write_text(yaml.safe_dump(trial_cfg))
+        splits[str(trial)] = {"train": ["a"], "val": [], "test": ["b"]}
+    split_file.write_text(json.dumps(splits))
+    base.update(data_dir=str(data_root), out_dir=str(out_root), split_path="unused")
+    config.write_text(yaml.safe_dump(base))
+    return config, data_root, out_root
+
+
+def test_cli_processes_all_trials_with_configured_flow_labels(trial_data, monkeypatch):
+    config, _, out_root = trial_data
+    script = Path(__file__).resolve().parents[1] / "scripts" / "transfer_flow_labels.py"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(script),
+            "--config",
+            str(config),
+            "--all-trials",
+            "--device",
+            "cpu",
+            "--draws",
+            "2",
+        ],
+    )
+    runpy.run_path(str(script), run_name="__main__")
+    for trial in range(2):
+        result = pd.read_csv(
+            out_root / "trials" / str(trial) / "rna_flow_class_weights_all.csv"
+        )
+        assert set(result.sample_id) == {"a", "b"}
+        t_label, b_label = ("T", "B") if trial == 0 else ("trial-T", "trial-B")
+        assert set(result.flow_class) == {t_label, b_label}
+        assert set(result.cell_id) == {"r0", "r1", "r2", "r3"}
+        np.testing.assert_allclose(result.groupby("cell_id").class_weight.sum(), 1)
+        assert (
+            result.loc[
+                (result.sample_id == "b") & (result.flow_class == t_label),
+                "class_mass",
+            ]
+            == 0
+        ).all()
+
+
+def test_all_trials_preflights_missing_inputs(trial_data, monkeypatch):
+    config, _, out_root = trial_data
+    (out_root / "trials" / "1" / "generator.pt").unlink()
+    script = Path(__file__).resolve().parents[1] / "scripts" / "transfer_flow_labels.py"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(script), "--config", str(config), "--all-trials", "--device", "cpu"],
+    )
+    with pytest.raises(FileNotFoundError, match="Trial 1 input not found"):
+        runpy.run_path(str(script), run_name="__main__")
+    assert not (out_root / "trials" / "0" / "rna_flow_class_weights_all.csv").exists()
+
+
+def test_all_trials_rejects_samples_missing_from_split(trial_data, monkeypatch):
+    config, data_root, out_root = trial_data
+    path = data_root / "trials" / "split.json"
+    splits = json.loads(path.read_text())
+    splits["0"]["test"] = []
+    path.write_text(json.dumps(splits))
+    script = Path(__file__).resolve().parents[1] / "scripts" / "transfer_flow_labels.py"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [str(script), "--config", str(config), "--all-trials", "--device", "cpu"],
+    )
+    with pytest.raises(ValueError, match="Samples absent from trial split"):
+        runpy.run_path(str(script), run_name="__main__")
+    assert not (out_root / "trials" / "0" / "rna_flow_class_weights_all.csv").exists()
+
+
+def test_all_trials_label_key_override(trial_data, monkeypatch):
+    config, _, out_root = trial_data
+    script = Path(__file__).resolve().parents[1] / "scripts" / "transfer_flow_labels.py"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            str(script),
+            "--config",
+            str(config),
+            "--all-trials",
+            "--device",
+            "cpu",
+            "--draws",
+            "1",
+            "--label-key",
+            "flow_label_raw",
+        ],
+    )
+    runpy.run_path(str(script), run_name="__main__")
+    for trial in range(2):
+        result = pd.read_csv(
+            out_root / "trials" / str(trial) / "rna_flow_class_weights_all.csv"
+        )
+        assert set(result.flow_class) == {f"raw-{trial}-T", f"raw-{trial}-B"}
