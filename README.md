@@ -235,6 +235,21 @@ and real vs generated persistence diagrams. With `--all-trials` the trials root 
 per-trial bar plots. The main metric is `H0_top`: generated within floor ± SD is as good as
 resampling the real assay. Keep `--dtm-mass` below the smallest population fraction.
 
+## Simulation benchmark
+
+Use the project's Python environment to run these notebooks:
+
+1. Run all cells in `notebooks/synthetic_sweep.ipynb` to generate the
+   paired RNA/flow datasets for RNA noise and plasma-cell depletion.
+2. Open `notebooks/benchmark_synthetic.ipynb`, set `RUN_TRAINING = True`,
+   and run all cells to train and evaluate PCA–linear UOT and RNA2Flow.
+3. To redraw plots from saved results, set `RUN_TRAINING = False`
+   and rerun the benchmark notebook.
+
+Data are saved in `synthetic_sweep/`; results and figures are saved in
+`runs/synthetic_benchmark/`. Matching completed runs are reused.
+
+
 ## Allen Immune Atlas Dataset
 Head to the Allen Immune Atlas downloads page: https://apps.allenimmunology.org/aifi/insights/dynamics-imm-health-age/downloads/
 Download the following datasets (B cell + plasma cells) to run biological validation:
