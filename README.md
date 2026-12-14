@@ -235,17 +235,9 @@ and real vs generated persistence diagrams. With `--all-trials` the trials root 
 per-trial bar plots. The main metric is `H0_top`: generated within floor ± SD is as good as
 resampling the real assay. Keep `--dtm-mass` below the smallest population fraction.
 
-## Knobs worth tuning
-
-- `ot.rho`: marginal relaxation. Too small and the model discards hard-to-match cells.
-  Check `kept_mass` in the eval output.
-- `ot.eps`: entropic blur. The cost is mean squared distance per standardized marker.
-- `train.per_pop_weight`: weight of the equal-weight per-population loss.
-
-## TODO
-
-- [ ] Get Allen Immune Atlas access and write the loaders for its file layout
-- [ ] Match flow gating labels to RNA cell type labels
-- [ ] Sweep `rho` and check what dropped cells look like (debris/doublets vs real subpopulation)
-- [ ] Find a second paired flow + scRNA dataset
-- [ ] Proteomics comparison (auxiliary eval)
+## Allen Immune Atlas Dataset
+Head to the Allen Immune Atlas downloads page: https://apps.allenimmunology.org/aifi/insights/dynamics-imm-health-age/downloads/
+Download the following datasets (B cell + plasma cells) to run biological validation:
+- scRNA: `sound_life_b_plasma.h5ad`
+- Flow cytometry: `sound-life_bcell_labeled-events.csv.gz`
+- Flow cytometry population abundances: `sound-life_bcell_population_fractions.csv`	
